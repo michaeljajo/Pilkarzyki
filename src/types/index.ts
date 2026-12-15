@@ -58,8 +58,17 @@ export interface Player {
   footballLeague?: string  // Real-life football league (e.g., "Premier League", "La Liga")
   managerId?: string
   totalGoals?: number
+  /** His club's next match. Null: none this gameweek; missing: not known. */
+  nextMatch?: NextMatch | null
   createdAt: Date
   updatedAt: Date
+}
+
+export interface NextMatch {
+  opponent: string
+  isHome: boolean
+  /** ISO timestamp. */
+  kickoff: string
 }
 
 // Interface that matches the actual database response structure with joins

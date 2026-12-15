@@ -4,6 +4,7 @@ import { auth } from '@clerk/nextjs/server'
 import { getOrCreateUser } from '@/lib/user-manager'
 import { requireLeagueAdmin } from '@/lib/auth-helpers'
 import { getLineupDeadline, isPastDeadline } from '@/lib/lineup-deadline'
+import { loadNextMatches } from '@/lib/club-kickoffs'
 import { applyDefaultLineupsForGameweek } from '@/lib/apply-default-lineups'
 
 export async function GET(
@@ -183,6 +184,10 @@ export async function GET(
         ? await getLineupDeadline(currentGameweek.id, targetUserId)
         : null
 
+    // After the deadline, which brings the stored matches up to date. Unknown
+    // ones are undefined and so drop out of the JSON.
+    const nextMatchOf = currentGameweek ? await loadNextMatches(currentGameweek.id) : () => undefined
+
     // Get default lineup for this league
     let defaultLineup = null
     if (targetUserId) {
@@ -342,7 +347,7 @@ export async function GET(
 
     return NextResponse.json({
       league,
-      players: players || [],
+      players: (players || []).map((player) => ({ ...player, nextMatch: nextMatchOf(player.club) })),
       currentGameweek,
       lineupDeadline,
       currentLineup,

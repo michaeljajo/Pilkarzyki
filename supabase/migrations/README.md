@@ -7,7 +7,7 @@ numeric prefixes no longer uniquely order them (see Collisions below).
 ## Convention going forward
 
 `NNN_description.sql`, strictly sequential, one number per migration, never
-reused. The next free number is **039**.
+reused. The next free number is **040**.
 
 **Check every branch before picking a number**, not just your own —
 `git ls-tree --name-only <branch> -- supabase/migrations/`. Unmerged branches
@@ -68,6 +68,7 @@ Reconstructed from `git log --diff-filter=A`:
 | 2026-12-15 | `036_add_club_kickoffs.sql` — **APPLIED** 2026-12-15 |
 | 2026-12-15 | `037_live_goals.sql` — **APPLIED** 2026-12-15 |
 | 2026-12-15 | `038_close_public_access.sql` — **APPLIED** 2026-12-15 |
+| 2026-12-15 | `039_club_kickoff_opponent.sql` — **APPLIED** 2026-12-15 |
 
 `007_update_goals_range.sql` does not describe production: its
 `goals_range_check` constraint was found missing on 2026-10-15 when the first

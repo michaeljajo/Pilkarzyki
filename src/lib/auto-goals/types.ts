@@ -14,6 +14,15 @@ export interface Fixture {
   state: MatchState
   kickoff: Date
   teamIds: string[]
+  /** The same teams with what is needed to show the match. */
+  sides?: FixtureSide[]
+}
+
+export interface FixtureSide {
+  teamId: string
+  /** The feed's short name if it has one, else its full name. */
+  name: string
+  home: boolean
 }
 
 export interface Match extends Fixture {

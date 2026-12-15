@@ -20,6 +20,11 @@ const PENALTY_GOAL = 37
 const OWN_GOAL = 39
 const GOAL_TYPES = [GOAL, PENALTY_GOAL, OWN_GOAL]
 
+interface RawTeam {
+  ID: string
+  Nm: string
+}
+
 interface RawEvent {
   Eid: string
   /** Kick-off as yyyymmddhhmmss. */
@@ -28,8 +33,10 @@ interface RawEvent {
   Eps: string
   Tr1?: string
   Tr2?: string
-  T1: Array<{ ID: string }>
-  T2: Array<{ ID: string }>
+  /** Home side. */
+  T1: RawTeam[]
+  /** Away side. */
+  T2: RawTeam[]
 }
 
 interface RawIncident {
@@ -110,6 +117,10 @@ async function fetchEvents(start: Date, end: Date): Promise<Array<{ event: RawEv
         state: parseState(event.Eps),
         kickoff: parseKickoff(event.Esd),
         teamIds: [event.T1[0].ID, event.T2[0].ID],
+        sides: [
+          { teamId: event.T1[0].ID, name: event.T1[0].Nm, home: true },
+          { teamId: event.T2[0].ID, name: event.T2[0].Nm, home: false },
+        ],
       },
     }))
     .filter(({ fixture }) => fixture.kickoff >= start && fixture.kickoff <= end)

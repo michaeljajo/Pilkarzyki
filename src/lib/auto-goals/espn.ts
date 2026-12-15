@@ -38,7 +38,11 @@ interface RawScoreboard {
     date: string
     status: { type: { state: string; completed: boolean } }
     competitions: Array<{
-      competitors: Array<{ score?: string; team: { id: string } }>
+      competitors: Array<{
+        score?: string
+        homeAway: 'home' | 'away'
+        team: { id: string; displayName: string; shortDisplayName?: string }
+      }>
       details?: Array<{
         scoringPlay?: boolean
         shootout?: boolean
@@ -81,6 +85,11 @@ function parseMatches(raw: RawScoreboard): Match[] {
         state: parseState(event.status.type),
         kickoff: new Date(event.date),
         teamIds: competitors.map((side) => side.team.id),
+        sides: competitors.map(({ team, homeAway }) => ({
+          teamId: team.id,
+          name: team.shortDisplayName || team.displayName,
+          home: homeAway === 'home',
+        })),
         goals,
         score: competitors.reduce((sum, side) => sum + Number(side.score ?? 0), 0),
       },

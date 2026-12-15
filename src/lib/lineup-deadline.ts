@@ -34,7 +34,7 @@ async function loadKickoffsOrNone(gameweekId: string): Promise<Map<string, strin
   try {
     const { data, error } = await supabaseAdmin
       .from('gameweeks')
-      .select('id, start_date, lock_date, kickoffs_checked_at')
+      .select('id, start_date, end_date, kickoffs_checked_at')
       .eq('id', gameweekId)
       .single()
     if (error) throw new Error(error.message)

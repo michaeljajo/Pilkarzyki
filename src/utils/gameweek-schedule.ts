@@ -214,6 +214,18 @@ export function buildGameweekWindows(
   })
 }
 
+/** Short Polish weekday and time in the league's timezone, e.g. "sob 21:00". */
+export function formatKickoff(date: Date, timeZone: string = LEAGUE_TIME_ZONE): string {
+  const parts = new Intl.DateTimeFormat('pl-PL', {
+    timeZone,
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(date)
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${part('weekday').replace('.', '')} ${part('hour')}:${part('minute')}`
+}
+
 /** Render an instant in the league's timezone, for admin-facing previews. */
 export function formatInLeagueZone(
   date: Date,
