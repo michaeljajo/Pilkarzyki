@@ -8,11 +8,15 @@ export interface Goal {
   ownGoal: boolean
 }
 
-export interface Match {
+export interface Fixture {
   id: string
   league: string
   state: MatchState
+  kickoff: Date
   teamIds: string[]
+}
+
+export interface Match extends Fixture {
   goals: Goal[]
   /** False when the goal list does not add up to the score. */
   goalsComplete: boolean

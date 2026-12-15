@@ -4,6 +4,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server'
 import { resolveUserNames } from '@/utils/name-resolver'
 import { validateLineup } from '@/utils/validation'
 import { assertLeagueMutableByGameweek } from '@/lib/auth-helpers'
+import { deadlinePassedMessage, getLineupDeadline, isPastDeadline } from '@/lib/lineup-deadline'
 
 export async function GET(request: NextRequest) {
   try {
@@ -199,7 +200,6 @@ export async function POST(request: NextRequest) {
     const { data: gameweek } = await supabaseAdmin
       .from('gameweeks')
       .select(`
-        lock_date,
         league_id,
         leagues:league_id (
           name
@@ -212,8 +212,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Gameweek not found' }, { status: 404 })
     }
 
-    if (new Date() > new Date(gameweek.lock_date)) {
-      return NextResponse.json({ error: 'Cannot modify lineup after lock date' }, { status: 400 })
+    const deadline = await getLineupDeadline(gameweekId, userRecord.id)
+    if (isPastDeadline(deadline)) {
+      return NextResponse.json({ error: deadlinePassedMessage(deadline) }, { status: 400 })
     }
 
     const leagueId = (gameweek as any)?.league_id
@@ -244,7 +245,8 @@ export async function POST(request: NextRequest) {
         gameweek_id: gameweekId,
         player_ids: playerIds,
         is_locked: false,
-        total_goals: 0
+        total_goals: 0,
+        is_from_default: false
       }, {
         onConflict: 'manager_id,gameweek_id'
       })

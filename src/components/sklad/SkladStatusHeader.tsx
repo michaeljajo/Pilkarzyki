@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Settings } from 'lucide-react'
+import { formatInLeagueZone } from '@/utils/gameweek-schedule'
 
 interface SkladStatusHeaderProps {
   leagueId: string
@@ -14,6 +16,8 @@ interface OpenComp {
   lockDate: string | null
   gameweekNumber: number | null
   lineupSet: boolean
+  /** The deadline passed without a lineup, so the default one plays. */
+  fromDefault: boolean
   opponent: string | null
 }
 
@@ -104,6 +108,8 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
   const selected: Competition = searchParams.get('competition') === 'cup' ? 'cup' : 'league'
 
   const [comps, setComps] = useState<OpenComp[] | null>(null)
+  // The club whose match ends this manager's time to choose, if one does.
+  const [deadlineClub, setDeadlineClub] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   // Re-render every second so the countdown ticks without a page refresh.
   const [, setTick] = useState(0)
@@ -146,15 +152,19 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
           return managerLabel(mine ? m.awayManager : m.homeManager)
         }
 
+        // League and cup lineups freeze together, at the manager's own deadline.
+        const lockDate: string | null = squad.lineupDeadline?.at ?? null
+
         const out: OpenComp[] = []
         if (squad.currentGameweek) {
           const gw = squad.currentGameweek
           const gwNumber: number | null = gw.week ?? gw.number ?? null
           out.push({
             competition: 'league',
-            lockDate: gw.lockDate ?? gw.lock_date ?? null,
+            lockDate,
             gameweekNumber: gwNumber,
             lineupSet: !!squad.currentLineup,
+            fromDefault: !!squad.currentLineup?.is_from_default,
             opponent: opponentFor('league', gwNumber),
           })
         }
@@ -163,14 +173,16 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
           const gwNumber: number | null = cgw.week ?? cgw.number ?? null
           out.push({
             competition: 'cup',
-            lockDate: cgw.lockDate ?? cgw.lock_date ?? null,
+            lockDate,
             gameweekNumber: gwNumber,
             lineupSet: !!squad.currentCupLineup,
+            fromDefault: !!squad.currentCupLineup?.is_from_default,
             opponent: opponentFor('cup', gwNumber),
           })
         }
         if (!cancelled) {
           setComps(out)
+          setDeadlineClub(squad.lineupDeadline?.club ?? null)
           setLoading(false)
         }
       } catch {
@@ -198,7 +210,6 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
 
   const effective: Competition = selected === 'cup' && cupOpen ? 'cup' : 'league'
   const primary = comps?.find((c) => c.competition === effective) ?? comps?.[0] ?? null
-  const secondary = comps?.find((c) => c.competition !== effective) ?? null
 
   const setCompetition = (c: Competition) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -209,7 +220,6 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
   }
 
   const primaryRemaining = remainingFrom(primary?.lockDate ?? null)
-  const secondaryRemaining = remainingFrom(secondary?.lockDate ?? null)
 
   return (
     <section
@@ -266,10 +276,11 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
             {primaryRemaining ? formatRemaining(primaryRemaining) : '—'}
           </div>
 
-          {/* Secondary competition deadline (when both are open) */}
-          {secondary && secondaryRemaining && (
+          {/* The exact moment, and why it is earlier than for other managers */}
+          {primary?.lockDate && (
             <div className="mt-1 text-[13px] text-[#6B7280]">
-              {secondary.competition === 'cup' ? 'Puchar' : 'Liga'}: {formatRemaining(secondaryRemaining)}
+              Termin: {formatInLeagueZone(new Date(primary.lockDate))}
+              {deadlineClub && ` — mecz ${deadlineClub}`}
             </div>
           )}
 
@@ -284,7 +295,12 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
                     {c.competition === 'cup' ? 'Puchar' : 'Liga'}
                   </span>
                 )}
-                {c.lineupSet ? (
+                {c.fromDefault ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
+                    <Settings size={14} aria-hidden="true" />
+                    Gra żelazo
+                  </span>
+                ) : c.lineupSet ? (
                   <span className="font-semibold" style={{ color: COLORS.green }}>
                     Skład ustawiony ✓
                   </span>
@@ -300,6 +316,11 @@ export function SkladStatusHeader({ leagueId }: SkladStatusHeaderProps) {
                 )}
               </div>
             ))}
+            {comps?.some((c) => c.fromDefault) && (
+              <p className="text-[13px] text-[#6B7280]">
+                Skład nie został ustawiony przed terminem, więc gra Twój skład domyślny (żelazo).
+              </p>
+            )}
           </div>
         </>
       )}

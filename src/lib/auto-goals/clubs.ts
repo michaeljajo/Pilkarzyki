@@ -1,4 +1,4 @@
-import type { Club } from './types'
+import type { Club, SourceName } from './types'
 
 /**
  * Our club names -> team ids in the feed that covers their league. `pol.1` is
@@ -233,4 +233,9 @@ const CLUB_INDEX = new Map<string, Club>(
 
 export function findClub(name: string | null | undefined): Club | null {
   return (name && CLUB_INDEX.get(name)) || null
+}
+
+/** Every club name a source covers, with its team in that source. */
+export function clubsOfSource(source: SourceName): Array<[name: string, club: Club]> {
+  return [...CLUB_INDEX].filter(([, club]) => club.source === source)
 }

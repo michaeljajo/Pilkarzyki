@@ -4,6 +4,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server'
 import { resolveUserNames } from '@/utils/name-resolver'
 import { validateLineup } from '@/utils/validation'
 import { assertLeagueMutable } from '@/lib/auth-helpers'
+import { settleDefaultsBeforeChange } from '@/lib/apply-default-lineups'
 
 export async function GET(request: NextRequest) {
   try {
@@ -165,6 +166,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await settleDefaultsBeforeChange(leagueId, userRecord.id)
+
     // Create or update the default lineup. Only the targeted column is written,
     // so saving the regular default never clears the cup-week default and vice
     // versa. On first insert the untouched column keeps its '{}' default.
@@ -173,7 +176,8 @@ export async function POST(request: NextRequest) {
       .upsert({
         manager_id: userRecord.id,
         league_id: leagueId,
-        [column]: playerIds
+        [column]: playerIds,
+        updated_at: new Date().toISOString()
       }, {
         onConflict: 'manager_id,league_id'
       })

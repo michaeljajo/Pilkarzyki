@@ -1,5 +1,5 @@
 import { fetchJson } from './fetch-json'
-import type { Goal, LoadSource, Match, MatchState, SquadPlayer } from './types'
+import type { Fixture, Goal, LoadSource, Match, MatchState, SquadPlayer } from './types'
 
 /**
  * LiveScore's public feed, used for Ekstraklasa only, which ESPN lacks. Like
@@ -93,37 +93,49 @@ async function fetchFinishedMatch(event: RawEvent) {
   return { goals: parseGoals(Incs), lineups }
 }
 
-export const loadLivescore: LoadSource = async (clubs, start, end) => {
+/** Ekstraklasa matches that kick off between `start` and `end`. */
+async function fetchEvents(start: Date, end: Date): Promise<Array<{ event: RawEvent; fixture: Fixture }>> {
   // The whole season in one answer; the trailing 0 asks for kick-offs in UTC.
   const season = await fetchJson<{ Stages?: Array<{ Events?: RawEvent[] }> }>(
     `${BASE_URL}/stage/soccer/poland/ekstraklasa/0?locale=en`,
     { cache: 'no-store' }
   )
-  const teamIds = new Set(clubs.map((club) => club.teamId))
-  const events = (season.Stages ?? [])
+  return (season.Stages ?? [])
     .flatMap((stage) => stage.Events ?? [])
-    .filter((event) => {
-      const kickoff = parseKickoff(event.Esd)
-      return kickoff >= start && kickoff <= end && (teamIds.has(event.T1[0].ID) || teamIds.has(event.T2[0].ID))
-    })
-
-  const squads = new Map<string, SquadPlayer[]>()
-  const matches = await Promise.all(
-    events.map(async (event): Promise<Match> => {
-      const match = {
+    .map((event) => ({
+      event,
+      fixture: {
         id: event.Eid,
         league: LEAGUE,
         state: parseState(event.Eps),
+        kickoff: parseKickoff(event.Esd),
         teamIds: [event.T1[0].ID, event.T2[0].ID],
-      }
-      if (match.state !== 'finished') return { ...match, goals: [], goalsComplete: false }
+      },
+    }))
+    .filter(({ fixture }) => fixture.kickoff >= start && fixture.kickoff <= end)
+}
+
+export async function fetchLivescoreFixtures(start: Date, end: Date): Promise<Fixture[]> {
+  return (await fetchEvents(start, end)).map(({ fixture }) => fixture)
+}
+
+export const loadLivescore: LoadSource = async (clubs, start, end) => {
+  const wanted = new Set(clubs.map((club) => club.teamId))
+  const events = (await fetchEvents(start, end)).filter(({ fixture }) =>
+    fixture.teamIds.some((teamId) => wanted.has(teamId))
+  )
+
+  const squads = new Map<string, SquadPlayer[]>()
+  const matches = await Promise.all(
+    events.map(async ({ event, fixture }): Promise<Match> => {
+      if (fixture.state !== 'finished') return { ...fixture, goals: [], goalsComplete: false }
       try {
         const { goals, lineups } = await fetchFinishedMatch(event)
         lineups.forEach(({ teamId, players }) => players.length > 0 && squads.set(teamId, players))
-        return { ...match, goals, goalsComplete: goals.length === Number(event.Tr1) + Number(event.Tr2) }
+        return { ...fixture, goals, goalsComplete: goals.length === Number(event.Tr1) + Number(event.Tr2) }
       } catch (error) {
         console.error('auto-goals: match unavailable', error)
-        return { ...match, goals: [], goalsComplete: false }
+        return { ...fixture, goals: [], goalsComplete: false }
       }
     })
   )

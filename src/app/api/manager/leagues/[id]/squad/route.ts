@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { auth } from '@clerk/nextjs/server'
 import { getOrCreateUser } from '@/lib/user-manager'
+import { getLineupDeadline, isPastDeadline } from '@/lib/lineup-deadline'
+import { applyDefaultLineupsForGameweek } from '@/lib/apply-default-lineups'
 
 export async function GET(
   request: NextRequest,
@@ -170,6 +172,12 @@ export async function GET(
       currentLineup = lineup
     }
 
+    // When this manager's lineup freezes, which may be before the gameweek does.
+    const lineupDeadline =
+      currentGameweek && targetUserId
+        ? await getLineupDeadline(currentGameweek.id, targetUserId)
+        : null
+
     // Get default lineup for this league
     let defaultLineup = null
     if (targetUserId) {
@@ -288,6 +296,32 @@ export async function GET(
       }
     }
 
+    // Past his deadline a manager without a lineup plays his default. Apply it
+    // now rather than leave the page empty until the nightly job runs.
+    const missesLineup = !currentLineup || (currentCupGameweek && !currentCupLineup)
+    if (league.is_active && missesLineup && lineupDeadline && isPastDeadline(lineupDeadline)) {
+      await applyDefaultLineupsForGameweek(currentGameweek, targetUserId!)
+
+      const [lineupResult, cupLineupResult] = await Promise.all([
+        supabaseAdmin
+          .from('lineups')
+          .select('*')
+          .eq('manager_id', targetUserId)
+          .eq('gameweek_id', currentGameweek.id)
+          .maybeSingle(),
+        currentCupGameweek
+          ? supabaseAdmin
+              .from('cup_lineups')
+              .select('*')
+              .eq('manager_id', targetUserId)
+              .eq('cup_gameweek_id', currentCupGameweek.id)
+              .maybeSingle()
+          : { data: null },
+      ])
+      currentLineup = lineupResult.data
+      currentCupLineup = cupLineupResult.data
+    }
+
     // Get default cup lineup if cup exists and manager is still in cup
     let defaultCupLineup = null
     if (cup && targetUserId && !isEliminatedFromCup) {
@@ -305,6 +339,7 @@ export async function GET(
       league,
       players: players || [],
       currentGameweek,
+      lineupDeadline,
       currentLineup,
       defaultLineup,
       cup: isEliminatedFromCup ? null : cup,

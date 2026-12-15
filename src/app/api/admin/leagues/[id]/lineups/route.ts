@@ -72,17 +72,23 @@ export async function POST(
     // Check if lineup already exists
     const { data: existingLineup } = await supabaseAdmin
       .from('lineups')
-      .select('id')
+      .select('id, player_ids, is_from_default')
       .eq('manager_id', managerId)
       .eq('gameweek_id', gameweekId)
       .single()
 
     if (existingLineup) {
+      // Once the admin picks other players it is no longer the manager's default.
+      const samePlayers =
+        existingLineup.player_ids.length === playerIds.length &&
+        existingLineup.player_ids.every((id: string) => playerIds.includes(id))
+
       // Update existing lineup
       const { data, error } = await supabaseAdmin
         .from('lineups')
         .update({
           player_ids: playerIds,
+          is_from_default: existingLineup.is_from_default && samePlayers,
           updated_at: new Date().toISOString()
         })
         .eq('id', existingLineup.id)

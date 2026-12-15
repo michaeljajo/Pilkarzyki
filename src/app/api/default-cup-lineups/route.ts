@@ -4,6 +4,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server'
 import { resolveUserNames } from '@/utils/name-resolver'
 import { validateLineup } from '@/utils/validation'
 import { assertLeagueMutableByCup } from '@/lib/auth-helpers'
+import { settleDefaultsBeforeChange } from '@/lib/apply-default-lineups'
 
 export async function GET(request: NextRequest) {
   try {
@@ -168,13 +169,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await settleDefaultsBeforeChange(leagueId, userRecord.id)
+
     // Create or update default cup lineup
     const { data: defaultCupLineup, error } = await supabaseAdmin
       .from('default_cup_lineups')
       .upsert({
         manager_id: userRecord.id,
         cup_id: cupId,
-        player_ids: playerIds
+        player_ids: playerIds,
+        updated_at: new Date().toISOString()
       }, {
         onConflict: 'manager_id,cup_id'
       })

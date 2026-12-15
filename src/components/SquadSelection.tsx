@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/Select'
 import { PlayerJersey, JERSEY_WIDTH, JERSEY_HEIGHT } from '@/components/ui/PlayerJersey'
@@ -14,6 +15,8 @@ interface SquadData {
   league: League
   players: Player[]
   currentGameweek: Gameweek | null
+  /** When this manager's lineup freezes; see src/lib/lineup-deadline.ts. */
+  lineupDeadline?: { at: string; club: string | null } | null
   currentLineup: Lineup | null
   defaultLineup?: DefaultLineup | null
   cup?: Cup
@@ -113,15 +116,12 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
   const [etCrossErrors, setEtCrossErrors] = useState<string[]>([])
   const [penaltyValidationErrors, setPenaltyValidationErrors] = useState<string[]>([])
   const [isMobile, setIsMobile] = useState(false)
-  const [defaultLoadedMessage, setDefaultLoadedMessage] = useState<string | null>(null)
+  // Which of the lineups shown are the defaults that play after a missed deadline.
+  const [fromDefault, setFromDefault] = useState({ league: false, cup: false })
 
-  // Helper function to safely get lock date
-  const getLockDate = (gameweek: Gameweek | CupGameweek | null | undefined): Date | null => {
-    if (!gameweek) return null
-    // Handle both snake_case (database) and camelCase (typed) properties
-    const lockDate = (gameweek as Gameweek).lockDate || (gameweek as { lock_date?: Date | string }).lock_date
-    return lockDate ? new Date(lockDate) : null
-  }
+  // League and cup lineups share one deadline, worked out by the server.
+  const getDeadline = (data: SquadData | null): Date | null =>
+    data?.lineupDeadline ? new Date(data.lineupDeadline.at) : null
 
   // Detect screen size for responsive UI
   useEffect(() => {
@@ -171,29 +171,20 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
             }
           }
         }
-        // REGULAR MODE: Conditional pre-population based on lock status
+        // REGULAR MODE: show what is saved. After a missed deadline that is the
+        // default lineup, which the server has already put in place.
         else {
-          const now = new Date()
-          const lockDate = getLockDate(data.currentGameweek)
-          const isLocked = lockDate && now > lockDate
+          setFromDefault({
+            league: !!data.currentLineup?.is_from_default,
+            cup: !!data.currentCupLineup?.is_from_default,
+          })
 
-          // League lineup handling
           if (data.currentLineup?.player_ids) {
-            // Always load existing lineup
             setSelectedPlayers(loadPlayersFromIds(data.currentLineup.player_ids))
-          } else if (isLocked && data.defaultLineup?.player_ids) {
-            // After lock: use default if no lineup exists
-            setSelectedPlayers(loadPlayersFromIds(data.defaultLineup.player_ids))
-            setDefaultLoadedMessage('Załadowano domyślny skład (żelazo)')
           }
-          // Before lock: show empty (already initialized as [null, null, null])
 
-          // Cup lineup handling (same logic)
           if (data.currentCupLineup?.player_ids) {
             setSelectedCupPlayers(loadPlayersFromIds(data.currentCupLineup.player_ids))
-          } else if (isLocked && data.defaultCupLineup?.player_ids) {
-            setSelectedCupPlayers(loadPlayersFromIds(data.defaultCupLineup.player_ids))
-            setDefaultLoadedMessage('Załadowano domyślny skład (żelazo)')
           }
 
           // ET lineup handling (knockout deciders only)
@@ -625,8 +616,8 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
     )
   }
 
-  const lockDate = getLockDate(squadData?.currentGameweek)
-  const isGameweekLocked = lockDate && new Date() > lockDate
+  const deadline = getDeadline(squadData)
+  const isGameweekLocked = deadline && new Date() >= deadline
   const activePlayers = selectedPlayers.filter(p => p !== null) as Player[]
   const activeCupPlayers = selectedCupPlayers.filter(p => p !== null) as Player[]
 
@@ -761,6 +752,7 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
                   <CardTitle className="text-base flex items-center gap-1.5">
                     {isDefaultMode && <Settings size={16} />}
                     <span>{isDefaultMode ? 'Żelazny skład ligowy' : 'Skład Ligowy'}</span>
+                    {fromDefault.league && <Badge variant="warning" size="sm">Żelazo</Badge>}
                   </CardTitle>
                   {!isDefaultMode && squadData.isDualGameweek && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 bg-blue-100 text-blue-700 rounded">
@@ -901,6 +893,7 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
                     <CardTitle className="text-base flex items-center gap-1.5">
                       {isDefaultMode ? <Settings size={16} /> : <Trophy size={16} />}
                       <span>{isDefaultMode ? 'Żelazny skład pucharowy' : 'Skład Pucharowy'}</span>
+                      {fromDefault.cup && <Badge variant="warning" size="sm">Żelazo</Badge>}
                     </CardTitle>
                     {!isDefaultMode && squadData.currentCupGameweek && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded">
@@ -1342,6 +1335,7 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
                   <CardTitle className="text-lg flex items-center gap-2">
                     {isDefaultMode && <Settings size={18} />}
                     <span>{isDefaultMode ? 'Żelazny skład ligowy' : 'Skład Ligowy'}</span>
+                    {fromDefault.league && <Badge variant="warning" size="sm">Żelazo</Badge>}
                   </CardTitle>
                   {!isDefaultMode && squadData.isDualGameweek && (
                     <span className="text-xs font-semibold px-2 py-1 bg-blue-100 text-blue-700 rounded">
@@ -1405,6 +1399,7 @@ export default function SquadSelection({ leagueId, isDefaultMode = false, defaul
                     <CardTitle className="text-lg flex items-center gap-2">
                       {isDefaultMode ? <Settings size={18} /> : <Trophy size={18} />}
                       <span>{isDefaultMode ? 'Żelazny skład pucharowy' : 'Skład Pucharowy'}</span>
+                      {fromDefault.cup && <Badge variant="warning" size="sm">Żelazo</Badge>}
                     </CardTitle>
                     {!isDefaultMode && squadData.currentCupGameweek && (
                       <span className="text-xs font-semibold px-2 py-1 bg-yellow-100 text-yellow-700 rounded">

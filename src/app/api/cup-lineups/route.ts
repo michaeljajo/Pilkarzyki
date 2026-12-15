@@ -4,6 +4,7 @@ import { auth, clerkClient } from '@clerk/nextjs/server'
 import { resolveUserNames } from '@/utils/name-resolver'
 import { validateLineup } from '@/utils/validation'
 import { assertLeagueMutableByCupGameweek } from '@/lib/auth-helpers'
+import { deadlinePassedMessage, getLineupDeadline, isPastDeadline } from '@/lib/lineup-deadline'
 
 /**
  * GET /api/cup-lineups?cupGameweekId=xxx
@@ -188,9 +189,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Cup gameweek not found' }, { status: 404 })
     }
 
-    const lockDate = cupGameweek.gameweeks?.lock_date
-    if (lockDate && new Date() > new Date(lockDate)) {
-      return NextResponse.json({ error: 'Cannot modify lineup after lock date' }, { status: 400 })
+    const deadline = await getLineupDeadline(cupGameweek.league_gameweek_id, userRecord.id)
+    if (isPastDeadline(deadline)) {
+      return NextResponse.json({ error: deadlinePassedMessage(deadline) }, { status: 400 })
     }
 
     // Check if manager has a cup match in this cup gameweek
@@ -238,7 +239,8 @@ export async function POST(request: NextRequest) {
         cup_gameweek_id: cupGameweekId,
         player_ids: playerIds,
         is_locked: false,
-        total_goals: 0
+        total_goals: 0,
+        is_from_default: false
       }, {
         onConflict: 'manager_id,cup_gameweek_id'
       })

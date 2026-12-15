@@ -60,8 +60,8 @@ function parseLeague(uid: string): string | undefined {
 function parseMatches(raw: RawScoreboard, start: Date, end: Date): Match[] {
   return (raw.events ?? []).flatMap((event) => {
     const league = parseLeague(event.uid)
-    const kickoff = new Date(event.date).getTime()
-    if (!league || kickoff < start.getTime() || kickoff > end.getTime()) return []
+    const kickoff = new Date(event.date)
+    if (!league || kickoff < start || kickoff > end) return []
 
     const { competitors, details = [] } = event.competitions[0]
     const scored = details.filter((detail) => detail.scoringPlay && !detail.shootout)
@@ -77,6 +77,7 @@ function parseMatches(raw: RawScoreboard, start: Date, end: Date): Match[] {
         id: event.id,
         league,
         state: parseState(event.status.type),
+        kickoff,
         teamIds: competitors.map((side) => side.team.id),
         goals,
         goalsComplete: goals.length === totalScore,
@@ -86,7 +87,7 @@ function parseMatches(raw: RawScoreboard, start: Date, end: Date): Match[] {
 }
 
 /** Every match in the leagues we use that kicks off between `start` and `end`. */
-async function fetchMatches(start: Date, end: Date): Promise<Match[]> {
+export async function fetchEspnMatches(start: Date, end: Date): Promise<Match[]> {
   // One request covers every league for one day. European kick-offs fall on the
   // same date in UTC and in ESPN's own (US) time zone, so UTC dates are safe.
   const days: string[] = []
@@ -124,6 +125,6 @@ async function fetchSquads(clubs: Club[]): Promise<Map<string, SquadPlayer[]>> {
 }
 
 export const loadEspn: LoadSource = async (clubs, start, end) => {
-  const [matches, squads] = await Promise.all([fetchMatches(start, end), fetchSquads(clubs)])
+  const [matches, squads] = await Promise.all([fetchEspnMatches(start, end), fetchSquads(clubs)])
   return { matches, squads }
 }
