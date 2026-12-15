@@ -1,0 +1,131 @@
+import { fetchJson } from './fetch-json'
+import type { Goal, LoadSource, Match, MatchState, SquadPlayer } from './types'
+
+/**
+ * LiveScore's public feed, used for Ekstraklasa only, which ESPN lacks. Like
+ * ESPN's it needs no key and is undocumented, so a failure means "ask the
+ * admin". It has no club squads; each match's lineup (with substitutes) stands
+ * in for one.
+ */
+
+const BASE_URL = 'https://prod-public-api.livescore.com/v1/api/app'
+const LEAGUE = 'pol.1'
+
+/** Only read once a match is over, when corrections are rare. */
+const FINISHED_MATCH_CACHE: RequestInit = { next: { revalidate: 10 * 60 } }
+
+/** Incident types (`IT`) that are goals. Others are cards, assists, VAR, missed penalties. */
+const GOAL = 36
+const PENALTY_GOAL = 37
+const OWN_GOAL = 39
+const GOAL_TYPES = [GOAL, PENALTY_GOAL, OWN_GOAL]
+
+interface RawEvent {
+  Eid: string
+  /** Kick-off as yyyymmddhhmmss. */
+  Esd: number
+  /** `NS`, `FT`, `HT`, a minute such as `67'`, or a reason it was not played. */
+  Eps: string
+  Tr1?: string
+  Tr2?: string
+  T1: Array<{ ID: string }>
+  T2: Array<{ ID: string }>
+}
+
+interface RawIncident {
+  IT?: number
+  ID?: string
+  /** Score after the incident. */
+  Sc?: [number, number]
+  /** A goal and its assist come wrapped together. */
+  Incs?: RawIncident[]
+}
+
+interface RawLineup {
+  /** 1 for the home side, 2 for the away side. */
+  Tnb: number
+  Ps?: Array<{ Pid: string; Fn?: string; Ln?: string; Snm?: string }>
+}
+
+function parseKickoff(esd: number): Date {
+  const [, y, mo, d, h, mi, s] = String(esd).match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/) ?? []
+  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`)
+}
+
+function parseState(eps: string): MatchState {
+  if (eps === 'FT') return 'finished'
+  if (eps === 'NS') return 'scheduled'
+  if (eps === 'HT' || /^\d+/.test(eps)) return 'live'
+  return 'void'
+}
+
+function parseGoals(incidents: Record<string, RawIncident[]> = {}): Goal[] {
+  const goals: Goal[] = []
+  let total = 0
+  for (const incident of Object.values(incidents).flat().flatMap((entry) => entry.Incs ?? [entry])) {
+    if (!incident.ID || !incident.Sc || !GOAL_TYPES.includes(incident.IT ?? 0)) continue
+    // A goal struck off by VAR can stay listed, but it leaves the score as it was.
+    const totalAfter = incident.Sc[0] + incident.Sc[1]
+    if (totalAfter <= total) continue
+    total = totalAfter
+    goals.push({ playerId: incident.ID, ownGoal: incident.IT === OWN_GOAL })
+  }
+  return goals
+}
+
+async function fetchFinishedMatch(event: RawEvent) {
+  const [{ Incs }, { Lu = [] }] = await Promise.all([
+    fetchJson<{ Incs?: Record<string, RawIncident[]> }>(
+      `${BASE_URL}/incidents/soccer/${event.Eid}?locale=en`,
+      FINISHED_MATCH_CACHE
+    ),
+    fetchJson<{ Lu?: RawLineup[] }>(`${BASE_URL}/lineups/soccer/${event.Eid}?locale=en`, FINISHED_MATCH_CACHE),
+  ])
+  const lineups = Lu.map((lineup) => ({
+    teamId: (lineup.Tnb === 1 ? event.T1 : event.T2)[0].ID,
+    players: (lineup.Ps ?? []).map(
+      (player): SquadPlayer => ({
+        id: player.Pid,
+        name: [player.Fn, player.Ln].filter(Boolean).join(' ') || player.Snm || '',
+      })
+    ),
+  }))
+  return { goals: parseGoals(Incs), lineups }
+}
+
+export const loadLivescore: LoadSource = async (clubs, start, end) => {
+  // The whole season in one answer; the trailing 0 asks for kick-offs in UTC.
+  const season = await fetchJson<{ Stages?: Array<{ Events?: RawEvent[] }> }>(
+    `${BASE_URL}/stage/soccer/poland/ekstraklasa/0?locale=en`,
+    { cache: 'no-store' }
+  )
+  const teamIds = new Set(clubs.map((club) => club.teamId))
+  const events = (season.Stages ?? [])
+    .flatMap((stage) => stage.Events ?? [])
+    .filter((event) => {
+      const kickoff = parseKickoff(event.Esd)
+      return kickoff >= start && kickoff <= end && (teamIds.has(event.T1[0].ID) || teamIds.has(event.T2[0].ID))
+    })
+
+  const squads = new Map<string, SquadPlayer[]>()
+  const matches = await Promise.all(
+    events.map(async (event): Promise<Match> => {
+      const match = {
+        id: event.Eid,
+        league: LEAGUE,
+        state: parseState(event.Eps),
+        teamIds: [event.T1[0].ID, event.T2[0].ID],
+      }
+      if (match.state !== 'finished') return { ...match, goals: [], goalsComplete: false }
+      try {
+        const { goals, lineups } = await fetchFinishedMatch(event)
+        lineups.forEach(({ teamId, players }) => players.length > 0 && squads.set(teamId, players))
+        return { ...match, goals, goalsComplete: goals.length === Number(event.Tr1) + Number(event.Tr2) }
+      } catch (error) {
+        console.error('auto-goals: match unavailable', error)
+        return { ...match, goals: [], goalsComplete: false }
+      }
+    })
+  )
+  return { matches, squads }
+}

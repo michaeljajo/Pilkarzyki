@@ -8,6 +8,8 @@ interface WynikiLigiTabProps {
   playerGoals: { [key: string]: number }
   playerOwnGoals: { [key: string]: number }
   playerHasPlayed: { [key: string]: boolean }
+  /** Players the admin has to enter by hand, with the reason. */
+  playerIssues: { [key: string]: string }
   onGoalsChange: (playerId: string, value: string) => void
   onOwnGoalsChange: (playerId: string, value: number) => void
   onHasPlayedChange: (playerId: string, checked: boolean) => void
@@ -28,6 +30,7 @@ export function WynikiLigiTab({
   playerGoals,
   playerOwnGoals,
   playerHasPlayed,
+  playerIssues,
   onGoalsChange,
   onOwnGoalsChange,
   onHasPlayedChange,
@@ -55,6 +58,7 @@ export function WynikiLigiTab({
             playerGoals={playerGoals}
             playerOwnGoals={playerOwnGoals}
             playerHasPlayed={playerHasPlayed}
+            playerIssues={playerIssues}
             onGoalsChange={onGoalsChange}
             onOwnGoalsChange={onOwnGoalsChange}
             onHasPlayedChange={onHasPlayedChange}

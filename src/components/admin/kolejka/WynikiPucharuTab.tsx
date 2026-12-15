@@ -9,6 +9,7 @@ import { AdminCupLineupPicker } from '@/components/admin/AdminCupLineupPicker'
 import { GoalStepper } from './GoalStepper'
 import { OwnGoalToggle } from './OwnGoalToggle'
 import { MatchGoalsCard } from './MatchGoalsCard'
+import { PlayerRow } from './PlayerRow'
 import {
   Cup,
   CupGameweek,
@@ -26,6 +27,7 @@ interface WynikiPucharuTabProps {
   playerGoals: { [key: string]: number }
   playerOwnGoals: { [key: string]: number }
   playerHasPlayed: { [key: string]: boolean }
+  playerIssues: { [key: string]: string }
   etLineups: { [key: string]: EtLineupData }
   penaltyLineups: { [key: string]: PenaltyLineupData }
   penaltyGoals: { [key: string]: number[] }
@@ -54,6 +56,7 @@ export function WynikiPucharuTab(props: WynikiPucharuTabProps) {
     playerGoals,
     playerOwnGoals,
     playerHasPlayed,
+    playerIssues,
     etLineups,
     penaltyLineups,
     penaltyGoals,
@@ -114,6 +117,7 @@ export function WynikiPucharuTab(props: WynikiPucharuTabProps) {
                         playerGoals={playerGoals}
                         playerOwnGoals={playerOwnGoals}
                         playerHasPlayed={playerHasPlayed}
+                        playerIssues={playerIssues}
                         onGoalsChange={onGoalsChange}
                         onOwnGoalsChange={onOwnGoalsChange}
                         onHasPlayedChange={onHasPlayedChange}
@@ -178,6 +182,7 @@ export function WynikiPucharuTab(props: WynikiPucharuTabProps) {
                     playerGoals={playerGoals}
                     playerOwnGoals={playerOwnGoals}
                     playerHasPlayed={playerHasPlayed}
+                    playerIssues={playerIssues}
                     onGoalsChange={onGoalsChange}
                     onOwnGoalsChange={onOwnGoalsChange}
                     onHasPlayedChange={onHasPlayedChange}
@@ -223,6 +228,7 @@ function EtSection({
   playerGoals,
   playerOwnGoals,
   playerHasPlayed,
+  playerIssues,
   onGoalsChange,
   onOwnGoalsChange,
   onHasPlayedChange,
@@ -235,6 +241,7 @@ function EtSection({
   playerGoals: { [key: string]: number }
   playerOwnGoals: { [key: string]: number }
   playerHasPlayed: { [key: string]: boolean }
+  playerIssues: { [key: string]: string }
   onGoalsChange: (playerId: string, value: string) => void
   onOwnGoalsChange: (playerId: string, value: number) => void
   onHasPlayedChange: (playerId: string, checked: boolean) => void
@@ -293,32 +300,34 @@ function EtSection({
             const ownGoals = playerOwnGoals[player.id] || 0
             const hasPlayed = playerHasPlayed[player.id] || false
             return (
-              <div key={player.id} className="flex items-center gap-1 sm:gap-2 min-h-[36px]">
-                <input
-                  type="checkbox"
-                  checked={hasPlayed}
-                  onChange={(e) => onHasPlayedChange(player.id, e.target.checked)}
-                  disabled={inputsDisabled}
-                  className="w-4 h-4 shrink-0 cursor-pointer"
-                />
-                <GoalStepper
-                  value={goals}
-                  onChange={(value) => onGoalsChange(player.id, value)}
-                  onFocus={onFocus}
-                  disabled={inputsDisabled}
-                  accent="et"
-                  label={`Gole w dogrywce — ${player.name} ${player.surname}`}
-                />
-                {renderOwnGoalInput(player, ownGoals)}
-                <p className="text-[11px] sm:text-sm text-gray-600">
-                  {player.name} {player.surname}
-                  {ownGoalLabel(ownGoals)}
-                  {goals > 0 &&
-                    Array.from({ length: goals }).map((_, i) => (
-                      <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block ml-0.5" strokeWidth={2} />
-                    ))}
-                </p>
-              </div>
+              <PlayerRow key={player.id} issue={playerIssues[player.id]}>
+                <div className="flex items-center gap-1 sm:gap-2 min-h-[36px]">
+                  <input
+                    type="checkbox"
+                    checked={hasPlayed}
+                    onChange={(e) => onHasPlayedChange(player.id, e.target.checked)}
+                    disabled={inputsDisabled}
+                    className="w-4 h-4 shrink-0 cursor-pointer"
+                  />
+                  <GoalStepper
+                    value={goals}
+                    onChange={(value) => onGoalsChange(player.id, value)}
+                    onFocus={onFocus}
+                    disabled={inputsDisabled}
+                    accent="et"
+                    label={`Gole w dogrywce — ${player.name} ${player.surname}`}
+                  />
+                  {renderOwnGoalInput(player, ownGoals)}
+                  <p className="text-[11px] sm:text-sm text-gray-600">
+                    {player.name} {player.surname}
+                    {ownGoalLabel(ownGoals)}
+                    {goals > 0 &&
+                      Array.from({ length: goals }).map((_, i) => (
+                        <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block ml-0.5" strokeWidth={2} />
+                      ))}
+                  </p>
+                </div>
+              </PlayerRow>
             )
           }) || <p className="text-[11px] text-gray-400 italic">Brak składu ET</p>}
         </div>
@@ -328,17 +337,19 @@ function EtSection({
             const ownGoals = playerOwnGoals[player.id] || 0
             const hasPlayed = playerHasPlayed[player.id] || false
             return (
-              <div key={player.id} className="flex items-center justify-end gap-1 sm:gap-2 min-h-[36px]">
-                <p className="text-[11px] sm:text-sm text-right text-gray-600">
-                  {goals > 0 &&
-                    Array.from({ length: goals }).map((_, i) => (
-                      <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block mr-0.5" strokeWidth={2} />
-                    ))}
-                  {player.name} {player.surname}
-                  {ownGoalLabel(ownGoals)}
-                </p>
-                {renderInputs(player, goals, ownGoals, hasPlayed)}
-              </div>
+              <PlayerRow key={player.id} issue={playerIssues[player.id]}>
+                <div className="flex items-center justify-end gap-1 sm:gap-2 min-h-[36px]">
+                  <p className="text-[11px] sm:text-sm text-right text-gray-600">
+                    {goals > 0 &&
+                      Array.from({ length: goals }).map((_, i) => (
+                        <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block mr-0.5" strokeWidth={2} />
+                      ))}
+                    {player.name} {player.surname}
+                    {ownGoalLabel(ownGoals)}
+                  </p>
+                  {renderInputs(player, goals, ownGoals, hasPlayed)}
+                </div>
+              </PlayerRow>
             )
           }) || <p className="text-[11px] text-gray-400 italic">Brak składu ET</p>}
         </div>

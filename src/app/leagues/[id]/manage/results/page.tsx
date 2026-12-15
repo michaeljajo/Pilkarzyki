@@ -11,6 +11,8 @@ import { WynikiLigiTab } from '@/components/admin/kolejka/WynikiLigiTab'
 import { WynikiPucharuTab } from '@/components/admin/kolejka/WynikiPucharuTab'
 import { ResultsActionBar } from '@/components/admin/kolejka/ResultsActionBar'
 import { FinishGameweekModal } from '@/components/admin/kolejka/FinishGameweekModal'
+import { AutoGoalsNotice } from '@/components/admin/kolejka/AutoGoalsNotice'
+import { useAutoGoals } from '@/components/admin/kolejka/useAutoGoals'
 import {
   Cup,
   CupGameweek,
@@ -45,6 +47,8 @@ export default function KolejkaPage() {
   const [gameweeks, setGameweeks] = useState<KolejkaGameweek[]>([])
   const [matchData, setMatchData] = useState<GameweekMatchData | null>(null)
   const [cup, setCup] = useState<Cup | null>(null)
+  // True once we know whether the league has a cup at all.
+  const [cupChecked, setCupChecked] = useState(false)
   const [cupGameweeks, setCupGameweeks] = useState<CupGameweek[]>([])
   const [selectedGameweek, setSelectedGameweek] = useState<string>('')
   const [activeTab, setActiveTab] = useState<Tab>('sklady')
@@ -61,6 +65,10 @@ export default function KolejkaPage() {
   const [showFinish, setShowFinish] = useState(false)
   const [finishMissing, setFinishMissing] = useState<string[]>([])
 
+  // Players whose goals could not be looked up automatically, with the reason.
+  const [playerIssues, setPlayerIssues] = useState<{ [key: string]: string }>({})
+  const { autoGoalsStatus, loadAutoGoals, resetAutoGoals } = useAutoGoals()
+
   // Guards the one-time landing on the active gameweek. Reading `selectedGameweek`
   // here instead would put it in fetchGameweeks' deps, and since fetchGameweeks
   // sets it, the load effect would re-run itself.
@@ -75,6 +83,12 @@ export default function KolejkaPage() {
   useEffect(() => {
     dirtyIdsRef.current = dirtyIds
   }, [dirtyIds])
+
+  // Latest entries, for applyAutoGoals to read once its request comes back.
+  const entriesRef = useRef({ playerGoals, playerOwnGoals, playerHasPlayed })
+  useEffect(() => {
+    entriesRef.current = { playerGoals, playerOwnGoals, playerHasPlayed }
+  }, [playerGoals, playerOwnGoals, playerHasPlayed])
 
   // Which gameweek the goal/has-played maps currently describe, so a refresh of
   // the same gameweek merges while a switch replaces (stale players from the
@@ -148,6 +162,8 @@ export default function KolejkaPage() {
       }
     } catch (error) {
       console.error('Failed to fetch cup:', error)
+    } finally {
+      setCupChecked(true)
     }
   }, [leagueId])
 
@@ -278,14 +294,69 @@ export default function KolejkaPage() {
     }
   }, [cup, selectedGameweek, fetchEtPenaltyLineups, applyServerResult])
 
+  /**
+   * Fill in goals for finished matches and flag the players the admin has to
+   * enter by hand. Only a suggestion: it counts as an unsaved edit until the
+   * admin saves. Anything already confirmed ("rozegrał mecz") or typed stays.
+   */
+  const applyAutoGoals = useCallback(async (gameweekId: string) => {
+    const results = await loadAutoGoals(gameweekId)
+    if (!results || loadedGameweek.current !== gameweekId) return
+
+    const entries = entriesRef.current
+    const goals: { [key: string]: number } = {}
+    const ownGoals: { [key: string]: number } = {}
+    const hasPlayed: { [key: string]: boolean } = {}
+    const issues: { [key: string]: string } = {}
+
+    for (const [playerId, auto] of Object.entries(results)) {
+      // Not on the page, so what is stored for him is unknown.
+      if (!(playerId in entries.playerHasPlayed)) continue
+      if (entries.playerHasPlayed[playerId] || dirtyIdsRef.current.has(playerId)) continue
+
+      if (auto.issue) {
+        issues[playerId] = auto.issue
+        continue
+      }
+      if (!auto.finished) continue
+
+      const typedGoals = entries.playerGoals[playerId] || 0
+      const typedOwnGoals = entries.playerOwnGoals[playerId] || 0
+      const alreadyTyped = typedGoals > 0 || typedOwnGoals > 0
+      if (alreadyTyped && (typedGoals !== auto.goals || typedOwnGoals !== auto.own_goals)) {
+        issues[playerId] = `Inny wynik automatu: ${auto.goals}${auto.own_goals > 0 ? ` + ${auto.own_goals} OG` : ''}`
+        continue
+      }
+
+      goals[playerId] = auto.goals
+      ownGoals[playerId] = auto.own_goals
+      hasPlayed[playerId] = true
+    }
+
+    setPlayerGoals((prev) => ({ ...prev, ...goals }))
+    setPlayerOwnGoals((prev) => ({ ...prev, ...ownGoals }))
+    setPlayerHasPlayed((prev) => ({ ...prev, ...hasPlayed }))
+    setPlayerIssues((prev) => ({ ...prev, ...issues }))
+    setDirtyIds((prev) => new Set([...prev, ...Object.keys(hasPlayed)]))
+  }, [loadAutoGoals])
+
   useEffect(() => {
     fetchGameweeks()
     fetchCup()
   }, [fetchGameweeks, fetchCup])
 
+  const acceptsResults = state === 'locked'
+  // Waiting for the cup means one lookup that covers everybody, not two.
+  const canAutoFill = acceptsResults && cupChecked
   useEffect(() => {
+    setPlayerIssues({})
+    resetAutoGoals()
     if (selectedGameweek) {
-      fetchMatchData().then(() => fetchCupMatches())
+      fetchMatchData()
+        .then(() => fetchCupMatches())
+        .then(() => {
+          if (canAutoFill) return applyAutoGoals(selectedGameweek)
+        })
     } else {
       setMatchData(null)
       setCupGameweeks([])
@@ -295,7 +366,16 @@ export default function KolejkaPage() {
       clearDirty()
       loadedGameweek.current = null
     }
-  }, [selectedGameweek, cup, fetchMatchData, fetchCupMatches, clearDirty])
+  }, [
+    selectedGameweek,
+    cup,
+    canAutoFill,
+    fetchMatchData,
+    fetchCupMatches,
+    applyAutoGoals,
+    resetAutoGoals,
+    clearDirty,
+  ])
 
   const handleGoalsChange = (playerId: string, value: string) => {
     let goals = 0
@@ -555,6 +635,12 @@ export default function KolejkaPage() {
   }, [cupGameweeks, etLineups])
 
   const visiblePlayerIds = activeTab === 'puchar' ? cupPlayerIds : leaguePlayerIds
+  // Ticking "rozegrał mecz" is how the admin settles a flagged player.
+  const openIssues = useMemo(
+    () => Object.fromEntries(Object.entries(playerIssues).filter(([id]) => !playerHasPlayed[id])),
+    [playerIssues, playerHasPlayed]
+  )
+  const visibleIssueCount = new Set(visiblePlayerIds.filter((id) => id in openIssues)).size
   const doneCount = visiblePlayerIds.filter((id) => playerHasPlayed[id]).length
   const hasUnsavedChanges = dirtyIds.size > 0
 
@@ -656,6 +742,10 @@ export default function KolejkaPage() {
             />
           )}
 
+          {acceptsResults && (activeTab === 'liga' || activeTab === 'puchar') && (
+            <AutoGoalsNotice status={autoGoalsStatus} issueCount={visibleIssueCount} />
+          )}
+
           {/* Tab content */}
           {activeTab === 'sklady' && (
             <SkladyTab
@@ -675,6 +765,7 @@ export default function KolejkaPage() {
               playerGoals={playerGoals}
               playerOwnGoals={playerOwnGoals}
               playerHasPlayed={playerHasPlayed}
+              playerIssues={openIssues}
               onGoalsChange={handleGoalsChange}
               onOwnGoalsChange={handleOwnGoalsChange}
               onHasPlayedChange={handleHasPlayedChange}
@@ -693,6 +784,7 @@ export default function KolejkaPage() {
               playerGoals={playerGoals}
               playerOwnGoals={playerOwnGoals}
               playerHasPlayed={playerHasPlayed}
+              playerIssues={openIssues}
               etLineups={etLineups}
               penaltyLineups={penaltyLineups}
               penaltyGoals={penaltyGoals}

@@ -33,6 +33,7 @@ it prevented. `auto-cleanup.js` already degraded gracefully when
 | `setup-database.sh` | initial database setup |
 | `verify-league-isolation.ts` | integrity check: no data bleeds across leagues |
 | `check-player-duplicates.ts` | integrity check: duplicate player rows |
+| `verify-auto-goals.ts` | compares automatic goal suggestions with entered results for past gameweeks (needs `--env-file=.env.local`) |
 | `seed-test-draft.ts` | seeds a throwaway draft for testing the draft flow |
 
 Run the TypeScript ones with `tsx`:
@@ -42,7 +43,7 @@ npx tsx scripts/verify-league-isolation.ts
 ```
 
 They read credentials from `.env.local` and talk to the live database. The two
-integrity checks are read-only; `seed-test-draft.ts` writes.
+integrity checks and `verify-auto-goals.ts` are read-only; `seed-test-draft.ts` writes.
 
 ## Schema migrations
 
