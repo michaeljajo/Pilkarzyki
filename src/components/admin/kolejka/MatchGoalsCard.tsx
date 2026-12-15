@@ -148,7 +148,7 @@ export function MatchGoalsCard({
 
       {/* Score header */}
       <div className="flex items-center justify-between mb-2 sm:mb-3">
-        <div className="flex-1 pr-2 sm:pr-6">
+        <div className="flex-1 min-w-0 wrap-break-word pr-2 sm:pr-6">
           <p className={`text-sm sm:text-lg font-semibold ${nameColor(homePlayers)}`}>
             {getManagerDisplayName(match.home_manager)}
           </p>
@@ -158,7 +158,7 @@ export function MatchGoalsCard({
           <span className="text-base sm:text-2xl font-medium text-gray-400">-</span>
           <span className="text-xl sm:text-3xl font-bold text-[#061852]">{awayGoals}</span>
         </div>
-        <div className="flex-1 text-right pl-2 sm:pl-6">
+        <div className="flex-1 min-w-0 wrap-break-word text-right pl-2 sm:pl-6">
           <p className={`text-sm sm:text-lg font-semibold ${nameColor(awayPlayers)}`}>
             {getManagerDisplayName(match.away_manager)}
           </p>
@@ -168,27 +168,32 @@ export function MatchGoalsCard({
       {/* Player details */}
       <div className={`flex items-start justify-between pt-2 sm:pt-3 border-t-2 ${colors.divider}`}>
         {/* Home */}
-        <div className="flex-1 space-y-1 pr-1 sm:pr-12">
+        <div className="flex-1 min-w-0 space-y-2.5 sm:space-y-1 pr-1 sm:pr-3 lg:pr-12">
           {homePlayers.length > 0 ? (
             homePlayers.map((player) => {
               const goals = playerGoals[player.id] || 0
               const ownGoals = playerOwnGoals[player.id] || 0
               const hasPlayed = playerHasPlayed[player.id] || false
               return (
-                <PlayerRow key={player.id} issue={playerIssues[player.id]}>
-                  <div className="flex items-center gap-1 sm:gap-2 min-h-[36px] sm:min-h-[32px]">
-                    {renderCheckbox(player.id, hasPlayed)}
-                    {renderGoalInput(player, goals)}
-                    {renderOwnGoalInput(player, ownGoals)}
-                    <p className={`text-[11px] sm:text-sm ${nameClass(goals, ownGoals, hasPlayed)}`}>
+                <PlayerRow
+                  key={player.id}
+                  side="home"
+                  issue={playerIssues[player.id]}
+                  nameClassName={nameClass(goals, ownGoals, hasPlayed)}
+                  name={
+                    <>
                       {player.name} {player.surname}
-                      {ownGoals > 0 && <span className="ml-1 text-red-600">{formatOwnGoalLabel(ownGoals)}</span>}
+                      {ownGoals > 0 && <span className="ml-1 whitespace-nowrap text-red-600">{formatOwnGoalLabel(ownGoals)}</span>}
                       {goals > 0 &&
                         Array.from({ length: goals }).map((_, i) => (
                           <Icon key={i} iconNode={soccerBall} size={10} className={`${colors.ball} sm:w-3 sm:h-3 inline-block align-middle ml-0.5`} strokeWidth={2} />
                         ))}
-                    </p>
-                  </div>
+                    </>
+                  }
+                >
+                  {renderCheckbox(player.id, hasPlayed)}
+                  {renderGoalInput(player, goals)}
+                  {renderOwnGoalInput(player, ownGoals)}
                 </PlayerRow>
               )
             })
@@ -200,27 +205,32 @@ export function MatchGoalsCard({
         </div>
 
         {/* Away */}
-        <div className="flex-1 text-right space-y-1 pl-1 sm:pl-12">
+        <div className="flex-1 min-w-0 text-right space-y-2.5 sm:space-y-1 pl-1 sm:pl-3 lg:pl-12">
           {awayPlayers.length > 0 ? (
             awayPlayers.map((player) => {
               const goals = playerGoals[player.id] || 0
               const ownGoals = playerOwnGoals[player.id] || 0
               const hasPlayed = playerHasPlayed[player.id] || false
               return (
-                <PlayerRow key={player.id} issue={playerIssues[player.id]}>
-                  <div className="flex items-center justify-end gap-1 sm:gap-2 min-h-[36px] sm:min-h-[32px]">
-                    <p className={`text-[11px] sm:text-sm text-right ${nameClass(goals, ownGoals, hasPlayed)}`}>
+                <PlayerRow
+                  key={player.id}
+                  side="away"
+                  issue={playerIssues[player.id]}
+                  nameClassName={nameClass(goals, ownGoals, hasPlayed)}
+                  name={
+                    <>
                       {goals > 0 &&
                         Array.from({ length: goals }).map((_, i) => (
                           <Icon key={i} iconNode={soccerBall} size={10} className={`${colors.ball} sm:w-3 sm:h-3 inline-block align-middle mr-0.5`} strokeWidth={2} />
                         ))}
                       {player.name} {player.surname}
-                      {ownGoals > 0 && <span className="ml-1 text-red-600">{formatOwnGoalLabel(ownGoals)}</span>}
-                    </p>
-                    {renderOwnGoalInput(player, ownGoals)}
-                    {renderGoalInput(player, goals, true)}
-                    {renderCheckbox(player.id, hasPlayed)}
-                  </div>
+                      {ownGoals > 0 && <span className="ml-1 whitespace-nowrap text-red-600">{formatOwnGoalLabel(ownGoals)}</span>}
+                    </>
+                  }
+                >
+                  {renderOwnGoalInput(player, ownGoals)}
+                  {renderGoalInput(player, goals, true)}
+                  {renderCheckbox(player.id, hasPlayed)}
                 </PlayerRow>
               )
             })

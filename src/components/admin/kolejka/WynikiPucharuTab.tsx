@@ -263,7 +263,7 @@ function EtSection({
   )
 
   const ownGoalLabel = (ownGoals: number) =>
-    ownGoals > 0 && <span className="ml-1 text-red-600">{formatOwnGoalLabel(ownGoals)}</span>
+    ownGoals > 0 && <span className="ml-1 whitespace-nowrap text-red-600">{formatOwnGoalLabel(ownGoals)}</span>
 
   const renderInputs = (player: PlayerWithResult, goals: number, ownGoals: number, hasPlayed: boolean) => (
     <>
@@ -294,61 +294,71 @@ function EtSection({
         <span className="text-xs font-semibold text-orange-700">Dogrywka</span>
       </div>
       <div className="flex items-start justify-between">
-        <div className="flex-1 space-y-1 pr-1 sm:pr-12">
+        <div className="flex-1 min-w-0 space-y-2.5 sm:space-y-1 pr-1 sm:pr-3 lg:pr-12">
           {homeEt?.players?.map((player) => {
             const goals = playerGoals[player.id] || 0
             const ownGoals = playerOwnGoals[player.id] || 0
             const hasPlayed = playerHasPlayed[player.id] || false
             return (
-              <PlayerRow key={player.id} issue={playerIssues[player.id]}>
-                <div className="flex items-center gap-1 sm:gap-2 min-h-[36px]">
-                  <input
-                    type="checkbox"
-                    checked={hasPlayed}
-                    onChange={(e) => onHasPlayedChange(player.id, e.target.checked)}
-                    disabled={inputsDisabled}
-                    className="w-4 h-4 shrink-0 cursor-pointer"
-                  />
-                  <GoalStepper
-                    value={goals}
-                    onChange={(value) => onGoalsChange(player.id, value)}
-                    onFocus={onFocus}
-                    disabled={inputsDisabled}
-                    accent="et"
-                    label={`Gole w dogrywce — ${player.name} ${player.surname}`}
-                  />
-                  {renderOwnGoalInput(player, ownGoals)}
-                  <p className="text-[11px] sm:text-sm text-gray-600">
+              <PlayerRow
+                key={player.id}
+                side="home"
+                issue={playerIssues[player.id]}
+                nameClassName="text-gray-600"
+                name={
+                  <>
                     {player.name} {player.surname}
                     {ownGoalLabel(ownGoals)}
                     {goals > 0 &&
                       Array.from({ length: goals }).map((_, i) => (
                         <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block ml-0.5" strokeWidth={2} />
                       ))}
-                  </p>
-                </div>
+                  </>
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={hasPlayed}
+                  onChange={(e) => onHasPlayedChange(player.id, e.target.checked)}
+                  disabled={inputsDisabled}
+                  className="w-4 h-4 shrink-0 cursor-pointer"
+                />
+                <GoalStepper
+                  value={goals}
+                  onChange={(value) => onGoalsChange(player.id, value)}
+                  onFocus={onFocus}
+                  disabled={inputsDisabled}
+                  accent="et"
+                  label={`Gole w dogrywce — ${player.name} ${player.surname}`}
+                />
+                {renderOwnGoalInput(player, ownGoals)}
               </PlayerRow>
             )
           }) || <p className="text-[11px] text-gray-400 italic">Brak składu ET</p>}
         </div>
-        <div className="flex-1 text-right space-y-1 pl-1 sm:pl-12">
+        <div className="flex-1 min-w-0 text-right space-y-2.5 sm:space-y-1 pl-1 sm:pl-3 lg:pl-12">
           {awayEt?.players?.map((player) => {
             const goals = playerGoals[player.id] || 0
             const ownGoals = playerOwnGoals[player.id] || 0
             const hasPlayed = playerHasPlayed[player.id] || false
             return (
-              <PlayerRow key={player.id} issue={playerIssues[player.id]}>
-                <div className="flex items-center justify-end gap-1 sm:gap-2 min-h-[36px]">
-                  <p className="text-[11px] sm:text-sm text-right text-gray-600">
+              <PlayerRow
+                key={player.id}
+                side="away"
+                issue={playerIssues[player.id]}
+                nameClassName="text-gray-600"
+                name={
+                  <>
                     {goals > 0 &&
                       Array.from({ length: goals }).map((_, i) => (
                         <Icon key={i} iconNode={soccerBall} size={10} className="text-orange-600 inline-block mr-0.5" strokeWidth={2} />
                       ))}
                     {player.name} {player.surname}
                     {ownGoalLabel(ownGoals)}
-                  </p>
-                  {renderInputs(player, goals, ownGoals, hasPlayed)}
-                </div>
+                  </>
+                }
+              >
+                {renderInputs(player, goals, ownGoals, hasPlayed)}
               </PlayerRow>
             )
           }) || <p className="text-[11px] text-gray-400 italic">Brak składu ET</p>}
@@ -415,37 +425,37 @@ function PenaltySection({
         </div>
       </div>
       <div className="flex items-start justify-between">
-        <div className="flex-1 space-y-1 pr-4 sm:pr-12">
+        <div className="flex-1 min-w-0 space-y-1 pr-4 sm:pr-12">
           {homePen?.players?.map((player, idx) => (
             <div key={player.id} className="flex items-center gap-1.5">
-              <span className="text-[10px] text-gray-400 w-4">{idx + 1}.</span>
+              <span className="text-[10px] text-gray-400 w-4 shrink-0">{idx + 1}.</span>
               <button
                 onClick={() => onToggle(homeKey, idx)}
                 disabled={inputsDisabled}
-                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors disabled:opacity-50 ${
+                className={`w-6 h-6 shrink-0 rounded-full text-xs font-bold flex items-center justify-center transition-colors disabled:opacity-50 ${
                   homeGoals[idx] === 1 ? 'bg-green-500 text-white' : 'bg-red-100 text-red-600 border border-red-300'
                 }`}
               >
                 {homeGoals[idx] === 1 ? '✓' : '✗'}
               </button>
-              <span className="text-[11px] text-gray-600">{player.name} {player.surname}</span>
+              <span className="min-w-0 wrap-break-word text-[11px] text-gray-600">{player.name} {player.surname}</span>
             </div>
           )) || <p className="text-[11px] text-gray-400 italic">Brak wykonawców</p>}
         </div>
-        <div className="flex-1 text-right space-y-1 pl-4 sm:pl-12">
+        <div className="flex-1 min-w-0 text-right space-y-1 pl-4 sm:pl-12">
           {awayPen?.players?.map((player, idx) => (
             <div key={player.id} className="flex items-center justify-end gap-1.5">
-              <span className="text-[11px] text-gray-600">{player.name} {player.surname}</span>
+              <span className="min-w-0 wrap-break-word text-[11px] text-gray-600">{player.name} {player.surname}</span>
               <button
                 onClick={() => onToggle(awayKey, idx)}
                 disabled={inputsDisabled}
-                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-colors disabled:opacity-50 ${
+                className={`w-6 h-6 shrink-0 rounded-full text-xs font-bold flex items-center justify-center transition-colors disabled:opacity-50 ${
                   awayGoals[idx] === 1 ? 'bg-green-500 text-white' : 'bg-red-100 text-red-600 border border-red-300'
                 }`}
               >
                 {awayGoals[idx] === 1 ? '✓' : '✗'}
               </button>
-              <span className="text-[10px] text-gray-400 w-4">{idx + 1}.</span>
+              <span className="text-[10px] text-gray-400 w-4 shrink-0">{idx + 1}.</span>
             </div>
           )) || <p className="text-[11px] text-gray-400 italic">Brak wykonawców</p>}
         </div>
