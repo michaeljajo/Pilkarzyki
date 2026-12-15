@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClerkSupabaseClientSsr } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { auth } from '@clerk/nextjs/server'
 import { Position } from '@/types'
@@ -54,7 +53,7 @@ export async function GET(
     }
 
     const { id } = await params
-    const supabase = await createClerkSupabaseClientSsr()
+    const supabase = supabaseAdmin
 
     const { data, error } = await supabase
       .from('players')
@@ -181,7 +180,7 @@ export async function DELETE(
       return NextResponse.json({ error: mutable.error }, { status: mutable.status })
     }
 
-    const supabase = await createClerkSupabaseClientSsr()
+    const supabase = supabaseAdmin
 
     const { error } = await supabase
       .from('players')

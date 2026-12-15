@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClerkSupabaseClientSsr } from '@/lib/supabase-server'
 import { auth } from '@clerk/nextjs/server'
 import { Position } from '@/types'
 import { supabaseAdmin } from '@/lib/supabase'
@@ -83,7 +82,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: mutable.error }, { status: mutable.status })
     }
 
-    const supabase = await createClerkSupabaseClientSsr()
+    const supabase = supabaseAdmin
 
     const { data, error } = await supabase
       .from('players')
@@ -125,7 +124,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid players data' }, { status: 400 })
     }
 
-    const supabase = await createClerkSupabaseClientSsr()
+    const supabase = supabaseAdmin
 
     // Validate all players before inserting
     const validPositions: Position[] = ['Goalkeeper', 'Defender', 'Midfielder', 'Forward']
