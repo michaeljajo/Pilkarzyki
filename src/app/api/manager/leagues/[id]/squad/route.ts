@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { auth } from '@clerk/nextjs/server'
 import { getOrCreateUser } from '@/lib/user-manager'
+import { requireLeagueAdmin } from '@/lib/auth-helpers'
 import { getLineupDeadline, isPastDeadline } from '@/lib/lineup-deadline'
 import { applyDefaultLineupsForGameweek } from '@/lib/apply-default-lineups'
 
@@ -27,7 +28,11 @@ export async function GET(
     let targetUserId: string | null = null
 
     if (managerId) {
-      // Admin is requesting another manager's squad
+      // Another manager's squad and lineups are for the league's admins only
+      const admin = await requireLeagueAdmin(userId, leagueId)
+      if (!admin.ok) {
+        return NextResponse.json({ error: admin.error }, { status: admin.status })
+      }
       targetUserId = managerId
     } else {
       // Get current user record, create if doesn't exist
