@@ -36,6 +36,6 @@ function describe(status: Exclude<AutoGoalsStatus, 'idle'>, issueCount: number) 
   }
   return {
     className: 'border-green-300 bg-green-50 text-green-800',
-    text: 'Wyniki zakończonych meczów uzupełnione automatycznie. Sprawdź je i zapisz.',
+    text: 'Gole uzupełniają się automatycznie w trakcie meczów. Ręcznie poprawionych wyników automat już nie zmienia.',
   }
 }

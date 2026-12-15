@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
       // Update existing result
       const { data, error } = await supabaseAdmin
         .from('results')
-        .update({ goals, own_goals })
+        .update({ goals, own_goals, is_automatic: false })
         .eq('gameweek_id', gameweek_id)
         .eq('player_id', player_id)
         .select()

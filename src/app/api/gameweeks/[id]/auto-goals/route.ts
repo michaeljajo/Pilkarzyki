@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { supabaseAdmin } from '@/lib/supabase'
-import { requireLeagueAdminByGameweek } from '@/lib/auth-helpers'
-import { fetchAutoGoals } from '@/lib/auto-goals'
-import { loadFieldedPlayers } from '@/lib/auto-goals/fielded-players'
+import { assertLeagueMutableByGameweek, requireLeagueAdminByGameweek } from '@/lib/auth-helpers'
+import { updateLiveGoals } from '@/lib/live-goals'
 
 /**
- * GET /api/gameweeks/[id]/auto-goals
- * Suggested goals for everyone fielded in the gameweek, plus the reason when a
- * player has to be entered by hand. Admin-only and read-only: results are
- * still written by the admin through PUT /api/gameweeks/[id]/lineups.
+ * POST /api/gameweeks/[id]/auto-goals
+ * Brings the gameweek's automatic results up to date and returns, by player id,
+ * why the admin has to enter somebody by hand. Also the fallback should the
+ * minute-by-minute schedule ever stop.
  */
-export async function GET(
+export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -26,25 +25,27 @@ export async function GET(
     if (!admin.ok) {
       return NextResponse.json({ error: admin.error }, { status: admin.status })
     }
+    const mutable = await assertLeagueMutableByGameweek(gameweekId)
+    if (!mutable.ok) {
+      return NextResponse.json({ error: mutable.error }, { status: mutable.status })
+    }
 
     const { data: gameweek, error } = await supabaseAdmin
       .from('gameweeks')
-      .select('start_date, end_date')
+      .select('id, league_id, week, start_date, end_date, is_completed')
       .eq('id', gameweekId)
       .single()
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+    if (gameweek.is_completed || new Date() < new Date(gameweek.start_date)) {
+      return NextResponse.json({ error: 'Kolejka nie jest w toku.' }, { status: 409 })
+    }
 
-    const players = await loadFieldedPlayers(gameweekId)
-    const results = await fetchAutoGoals(
-      players,
-      new Date(gameweek.start_date),
-      new Date(gameweek.end_date)
-    )
-    return NextResponse.json({ results })
+    const { issues } = await updateLiveGoals(gameweek)
+    return NextResponse.json({ issues })
   } catch (error) {
-    console.error('Error fetching auto goals:', error)
+    console.error('Error updating auto goals:', error)
     return NextResponse.json({ error: 'Nie udało się pobrać wyników automatycznych' }, { status: 500 })
   }
 }

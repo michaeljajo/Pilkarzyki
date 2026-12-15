@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { getTeamOrManagerName } from '@/utils/team-name-resolver'
 import { ManualTiebreakerModal } from '@/components/admin/ManualTiebreakerModal'
 
@@ -51,10 +52,12 @@ export default function LeagueTable({ leagueId, showAdminControls = false }: Lea
     return standing.managerName || standing.email || 'Unknown'
   }
 
-  const fetchStandings = useCallback(async () => {
+  const fetchStandings = useCallback(async ({ silent = false } = {}) => {
     try {
-      setError(null)
-      setLoading(true)
+      if (!silent) {
+        setError(null)
+        setLoading(true)
+      }
 
       const response = await fetch(`/api/leagues/${leagueId}/standings`)
 
@@ -71,6 +74,7 @@ export default function LeagueTable({ leagueId, showAdminControls = false }: Lea
       setError(null)
     } catch (err) {
       console.error('Error fetching standings:', err)
+      if (silent) return // keep showing the last table
       setError(err instanceof Error ? err.message : 'Nie udało się załadować tabeli ligi. Spróbuj ponownie.')
       setStandings([]) // Clear standings on error
     } finally {
@@ -113,6 +117,8 @@ export default function LeagueTable({ leagueId, showAdminControls = false }: Lea
     fetchStandings()
   }, [leagueId, fetchStandings])
 
+  useLiveRefresh(() => fetchStandings({ silent: true }))
+
   const getRowBgColor = (position: number) => {
     if (position === 1) return 'bg-[#DECF99]/20' // Gold for 1st
     if (position === 2) return 'bg-[#FAFAFA]' // Off-white for 2nd
@@ -154,7 +160,7 @@ export default function LeagueTable({ leagueId, showAdminControls = false }: Lea
               </p>
             </div>
             <div className="space-x-3">
-              <Button onClick={fetchStandings} variant="secondary" size="sm" disabled={loading}>
+              <Button onClick={() => fetchStandings()} variant="secondary" size="sm" disabled={loading}>
                 {loading ? 'Ponawianie...' : 'Spróbuj ponownie'}
               </Button>
               {showAdminControls && (

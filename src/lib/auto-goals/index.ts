@@ -5,12 +5,10 @@ import { findInSquad } from './match-name'
 import type { Club, LoadSource, SourceData, SourceName } from './types'
 
 /**
- * Suggested results for the admin's "Kolejka" page.
- *
- * Looks up every fielded player's domestic league goals for one gameweek. The
- * outcome is only a suggestion: nothing here writes to the database. Whenever
- * the answer is not certain the player gets an `issue` and no goals, so the
- * admin enters that one by hand.
+ * Looks up every fielded player's domestic league goals for one gameweek, also
+ * while matches are being played. Nothing here writes to the database; see
+ * src/lib/live-goals.ts for that. Whenever the answer is not certain the player
+ * gets an `issue` and no goals, so the admin enters that one by hand.
  */
 
 export interface AutoGoalsPlayer {
@@ -23,8 +21,8 @@ export interface AutoGoalsPlayer {
 export interface AutoGoalsResult {
   goals: number
   own_goals: number
-  /** His match is over. Until then the goals stay 0 and nothing is suggested. */
-  finished: boolean
+  /** `waiting`: nothing to report, because his match has not started or its data is in flux. */
+  status: 'waiting' | 'live' | 'finished'
   /** Why the admin has to enter this player by hand, or null. Shown as is, so keep it short. */
   issue: string | null
 }
@@ -34,9 +32,16 @@ export type AutoGoalsSources = Partial<Record<SourceName, SourceData | null>>
 
 const LOADERS: Record<SourceName, LoadSource> = { espn: loadEspn, livescore: loadLivescore }
 
-const NOT_FINISHED: AutoGoalsResult = { goals: 0, own_goals: 0, finished: false, issue: null }
+export interface AutoGoals {
+  /** By player id. */
+  results: Record<string, AutoGoalsResult>
+  /** When a goal can next fall: now during a match, else the next kick-off. Null when none is left. */
+  nextGoalFrom: Date | null
+}
 
-const needsAdmin = (issue: string): AutoGoalsResult => ({ ...NOT_FINISHED, issue })
+const WAITING: AutoGoalsResult = { goals: 0, own_goals: 0, status: 'waiting', issue: null }
+
+const needsAdmin = (issue: string): AutoGoalsResult => ({ ...WAITING, issue })
 
 /** Applies the rules to data already fetched. Pure, so it can be tested. */
 export function resolvePlayer(player: AutoGoalsPlayer, sources: AutoGoalsSources): AutoGoalsResult {
@@ -64,17 +69,31 @@ export function resolvePlayer(player: AutoGoalsPlayer, sources: AutoGoalsSources
     return needsAdmin(club.source === 'livescore' ? 'Brak w kadrze meczowej' : 'Brak w kadrze klubu')
   }
 
-  if (match.state !== 'finished') return NOT_FINISHED
+  if (match.state === 'scheduled') return WAITING
   if (!identity) return needsAdmin('Nie pobrano kadry klubu')
-  if (!match.goalsComplete) return needsAdmin('Niepełne dane meczu')
+  if (match.state === 'finished' && match.goals.length !== match.score) return needsAdmin('Niepełne dane meczu')
+  // More goals than the score means one is being struck off: wait for which one.
+  // Fewer is normal, as a scorer is named a little after his goal.
+  if (match.state === 'live' && (match.score === null || match.goals.length > match.score)) return WAITING
 
   const scored = match.goals.filter((goal) => goal.playerId === identity.id)
   return {
     goals: scored.filter((goal) => !goal.ownGoal).length,
     own_goals: scored.filter((goal) => goal.ownGoal).length,
-    finished: true,
+    status: match.state,
     issue: null,
   }
+}
+
+function findNextGoalFrom(clubsBySource: Map<SourceName, Map<string, Club>>, sources: AutoGoalsSources): Date | null {
+  const now = Date.now()
+  const times = [...clubsBySource].flatMap(([name, clubs]) =>
+    (sources[name]?.matches ?? [])
+      .filter((match) => match.state === 'scheduled' || match.state === 'live')
+      .filter((match) => match.teamIds.some((teamId) => clubs.has(teamId)))
+      .map((match) => (match.state === 'live' ? now : Math.max(now, match.kickoff.getTime())))
+  )
+  return times.length > 0 ? new Date(Math.min(...times)) : null
 }
 
 /** Throws when no source can be reached, rather than flagging everybody. */
@@ -82,7 +101,7 @@ export async function fetchAutoGoals(
   players: AutoGoalsPlayer[],
   start: Date,
   end: Date
-): Promise<Record<string, AutoGoalsResult>> {
+): Promise<AutoGoals> {
   const clubsBySource = new Map<SourceName, Map<string, Club>>()
   for (const player of players) {
     const club = findClub(player.club)
@@ -107,5 +126,8 @@ export async function fetchAutoGoals(
     throw new Error('auto-goals: no source could be reached')
   }
 
-  return Object.fromEntries(players.map((player) => [player.id, resolvePlayer(player, sources)]))
+  return {
+    results: Object.fromEntries(players.map((player) => [player.id, resolvePlayer(player, sources)])),
+    nextGoalFrom: findNextGoalFrom(clubsBySource, sources),
+  }
 }

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { TopScorersTable } from '@/components/TopScorersTable'
 import { TopScorer } from '@/types'
 
@@ -63,10 +64,12 @@ export default function TopScorersPage({ params }: TopScorersPageProps) {
   // Don't redirect on initial load while user is loading
   // Only redirect if we're sure user is not authenticated
 
-  const fetchTopScorers = async () => {
+  const fetchTopScorers = async ({ silent = false } = {}) => {
     try {
-      setLoading(true)
-      setError(null)
+      if (!silent) {
+        setLoading(true)
+        setError(null)
+      }
 
       const endpoint =
         competitionType === 'league'
@@ -78,7 +81,7 @@ export default function TopScorersPage({ params }: TopScorersPageProps) {
       if (response.ok) {
         const data = await response.json()
         setTopScorers(data.topScorers || [])
-      } else {
+      } else if (!silent) {
         const errorData = await response.json().catch(() => ({}))
         setError(
           errorData.error ||
@@ -87,7 +90,7 @@ export default function TopScorersPage({ params }: TopScorersPageProps) {
       }
     } catch (error) {
       console.error('Failed to fetch top scorers:', error)
-      setError('Błąd podczas pobierania danych strzelców')
+      if (!silent) setError('Błąd podczas pobierania danych strzelców')
     } finally {
       setLoading(false)
     }
@@ -99,6 +102,10 @@ export default function TopScorersPage({ params }: TopScorersPageProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leagueId, competitionType])
+
+  useLiveRefresh(() => {
+    if (leagueId) fetchTopScorers({ silent: true })
+  })
 
   if (!user) {
     return null
@@ -153,7 +160,7 @@ export default function TopScorersPage({ params }: TopScorersPageProps) {
               </h3>
               <p className="text-gray-600">{error}</p>
               <button
-                onClick={fetchTopScorers}
+                onClick={() => fetchTopScorers()}
                 className="mt-4 px-4 py-2 bg-[#061852] text-white rounded-lg hover:bg-[#0a2475] transition-colors"
               >
                 Spróbuj ponownie

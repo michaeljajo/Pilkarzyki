@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { GameweekMatchData, MatchWithLineups, PlayerWithResult } from '@/types'
 import { ClipboardList, ListChecks, Trophy, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -84,12 +85,6 @@ export default function KolejkaPage() {
     dirtyIdsRef.current = dirtyIds
   }, [dirtyIds])
 
-  // Latest entries, for applyAutoGoals to read once its request comes back.
-  const entriesRef = useRef({ playerGoals, playerOwnGoals, playerHasPlayed })
-  useEffect(() => {
-    entriesRef.current = { playerGoals, playerOwnGoals, playerHasPlayed }
-  }, [playerGoals, playerOwnGoals, playerHasPlayed])
-
   // Which gameweek the goal/has-played maps currently describe, so a refresh of
   // the same gameweek merges while a switch replaces (stale players from the
   // previous gameweek must never reach the bulk save).
@@ -124,7 +119,9 @@ export default function KolejkaPage() {
   const gw = gameweeks.find((g) => g.id === selectedGameweek)
   const state = deriveGameweekState(gw)
   const canCorrect = state === 'locked'
-  const resultsDisabled = state !== 'locked'
+  // The first matches are played before the gameweek locks for everybody.
+  const acceptsResults = state !== 'completed' && !!gw && Date.now() >= new Date(gw.start_date).getTime()
+  const resultsDisabled = !acceptsResults
   const canFinish = state === 'locked'
   const hasCup = cupGameweeks.length > 0
 
@@ -167,10 +164,10 @@ export default function KolejkaPage() {
     }
   }, [leagueId])
 
-  const fetchMatchData = useCallback(async () => {
+  const fetchMatchData = useCallback(async ({ silent = false } = {}) => {
     if (!selectedGameweek) return
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       const response = await fetch(`/api/gameweeks/${selectedGameweek}/matches-with-lineups`)
       if (response.ok) {
         const data = await response.json()
@@ -294,58 +291,20 @@ export default function KolejkaPage() {
     }
   }, [cup, selectedGameweek, fetchEtPenaltyLineups, applyServerResult])
 
-  /**
-   * Fill in goals for finished matches and flag the players the admin has to
-   * enter by hand. Only a suggestion: it counts as an unsaved edit until the
-   * admin saves. Anything already confirmed ("rozegrał mecz") or typed stays.
-   */
-  const applyAutoGoals = useCallback(async (gameweekId: string) => {
-    const results = await loadAutoGoals(gameweekId)
-    if (!results || loadedGameweek.current !== gameweekId) return
-
-    const entries = entriesRef.current
-    const goals: { [key: string]: number } = {}
-    const ownGoals: { [key: string]: number } = {}
-    const hasPlayed: { [key: string]: boolean } = {}
-    const issues: { [key: string]: string } = {}
-
-    for (const [playerId, auto] of Object.entries(results)) {
-      // Not on the page, so what is stored for him is unknown.
-      if (!(playerId in entries.playerHasPlayed)) continue
-      if (entries.playerHasPlayed[playerId] || dirtyIdsRef.current.has(playerId)) continue
-
-      if (auto.issue) {
-        issues[playerId] = auto.issue
-        continue
-      }
-      if (!auto.finished) continue
-
-      const typedGoals = entries.playerGoals[playerId] || 0
-      const typedOwnGoals = entries.playerOwnGoals[playerId] || 0
-      const alreadyTyped = typedGoals > 0 || typedOwnGoals > 0
-      if (alreadyTyped && (typedGoals !== auto.goals || typedOwnGoals !== auto.own_goals)) {
-        issues[playerId] = `Inny wynik automatu: ${auto.goals}${auto.own_goals > 0 ? ` + ${auto.own_goals} OG` : ''}`
-        continue
-      }
-
-      goals[playerId] = auto.goals
-      ownGoals[playerId] = auto.own_goals
-      hasPlayed[playerId] = true
-    }
-
-    setPlayerGoals((prev) => ({ ...prev, ...goals }))
-    setPlayerOwnGoals((prev) => ({ ...prev, ...ownGoals }))
-    setPlayerHasPlayed((prev) => ({ ...prev, ...hasPlayed }))
-    setPlayerIssues((prev) => ({ ...prev, ...issues }))
-    setDirtyIds((prev) => new Set([...prev, ...Object.keys(hasPlayed)]))
-  }, [loadAutoGoals])
+  /** Bring automatic goals up to date, then show them and flag who needs the admin. */
+  const refreshAutoGoals = useCallback(async (gameweekId: string) => {
+    const issues = await loadAutoGoals(gameweekId)
+    if (!issues || loadedGameweek.current !== gameweekId) return
+    setPlayerIssues(issues)
+    await fetchMatchData({ silent: true })
+    await fetchCupMatches()
+  }, [loadAutoGoals, fetchMatchData, fetchCupMatches])
 
   useEffect(() => {
     fetchGameweeks()
     fetchCup()
   }, [fetchGameweeks, fetchCup])
 
-  const acceptsResults = state === 'locked'
   // Waiting for the cup means one lookup that covers everybody, not two.
   const canAutoFill = acceptsResults && cupChecked
   useEffect(() => {
@@ -355,7 +314,7 @@ export default function KolejkaPage() {
       fetchMatchData()
         .then(() => fetchCupMatches())
         .then(() => {
-          if (canAutoFill) return applyAutoGoals(selectedGameweek)
+          if (canAutoFill) return refreshAutoGoals(selectedGameweek)
         })
     } else {
       setMatchData(null)
@@ -372,10 +331,15 @@ export default function KolejkaPage() {
     canAutoFill,
     fetchMatchData,
     fetchCupMatches,
-    applyAutoGoals,
+    refreshAutoGoals,
     resetAutoGoals,
     clearDirty,
   ])
+
+  // Unsaved edits survive this, see fetchMatchData.
+  useLiveRefresh(() => {
+    if (acceptsResults) fetchMatchData({ silent: true }).then(fetchCupMatches)
+  })
 
   const handleGoalsChange = (playerId: string, value: string) => {
     let goals = 0
@@ -428,14 +392,15 @@ export default function KolejkaPage() {
   }
 
   /**
-   * Persist every goal/has_played entry currently in state — league, cup and
-   * extra time together, in one request. Returns success.
+   * Persist every edited entry — league, cup and extra time together, in one
+   * request. Untouched entries stay out of it: they may be older than the live
+   * goals stored meanwhile. Returns success.
    */
-  const saveAllResults = async (silent = false): Promise<boolean> => {
+  const saveAllResults = async ({ isFinal = false } = {}): Promise<boolean> => {
     if (!selectedGameweek) return false
-    const results = Object.entries(playerGoals).map(([player_id, goals]) => ({
+    const results = Array.from(dirtyIds).map((player_id) => ({
       player_id,
-      goals,
+      goals: playerGoals[player_id] || 0,
       own_goals: playerOwnGoals[player_id] || 0,
       has_played: playerHasPlayed[player_id] || false,
     }))
@@ -443,11 +408,11 @@ export default function KolejkaPage() {
       const response = await fetch(`/api/gameweeks/${selectedGameweek}/lineups`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ results }),
+        body: JSON.stringify({ results, isFinal }),
       })
       if (response.ok) {
         clearDirty()
-        if (!silent) toast.success('Wyniki zapisane — tabela zaktualizowana')
+        if (!isFinal) toast.success('Wyniki zapisane — tabela zaktualizowana')
         return true
       }
       const error = await response.json()
@@ -506,7 +471,7 @@ export default function KolejkaPage() {
         }
       }
 
-      const results = playerIds.map((playerId) => ({
+      const results = playerIds.filter((id) => dirtyIds.has(id)).map((playerId) => ({
         player_id: playerId,
         goals: playerGoals[playerId] || 0,
         own_goals: playerOwnGoals[playerId] || 0,
@@ -573,7 +538,7 @@ export default function KolejkaPage() {
     if (!selectedGameweek || !gw) return
     setFinishing(true)
     try {
-      const saved = await saveAllResults(true)
+      const saved = await saveAllResults({ isFinal: true })
       if (!saved) {
         setFinishing(false)
         return

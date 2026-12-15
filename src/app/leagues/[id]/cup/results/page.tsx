@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { CupGameweekSelector } from '@/components/CupGameweekSelector'
 import { CupMatchCard } from '@/components/CupMatchCard'
 
@@ -145,22 +146,24 @@ export default function CupResultsPage({ params }: CupResultsPageProps) {
     resolveParams()
   }, [params])
 
-  const fetchCupResults = useCallback(async () => {
+  const fetchCupResults = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true)
-      setError(null)
+      if (!silent) {
+        setLoading(true)
+        setError(null)
+      }
       const response = await fetch(`/api/cups/${cupId}/results`)
 
       if (response.ok) {
         const data = await response.json()
         setCupData(data)
-      } else {
+      } else if (!silent) {
         const errorData = await response.json().catch(() => ({}))
         setError(errorData.error || 'Nie udało się pobrać wyników pucharu')
       }
     } catch (error) {
       console.error('Failed to fetch cup results:', error)
-      setError('Błąd podczas pobierania wyników pucharu')
+      if (!silent) setError('Błąd podczas pobierania wyników pucharu')
     } finally {
       setLoading(false)
     }
@@ -171,6 +174,10 @@ export default function CupResultsPage({ params }: CupResultsPageProps) {
       fetchCupResults()
     }
   }, [cupId, fetchCupResults])
+
+  useLiveRefresh(() => {
+    if (cupId) fetchCupResults({ silent: true })
+  })
 
   // Auto-select current active gameweek when gameweeks are loaded
   useEffect(() => {

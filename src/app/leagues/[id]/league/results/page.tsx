@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Icon } from 'lucide-react'
 import { soccerBall } from '@lucide/lab'
@@ -132,22 +133,22 @@ export default function LeagueResultsPage({ params }: LeagueResultsPageProps) {
     }
   }, [leagueId, leagueName])
 
-  const fetchMatchData = useCallback(async () => {
+  const fetchMatchData = useCallback(async ({ silent = false } = {}) => {
     if (!selectedGameweek) return
 
     try {
-      setLoadingResults(true)
+      if (!silent) setLoadingResults(true)
       const response = await fetch(`/api/gameweeks/${selectedGameweek}/matches-with-lineups`)
       if (response.ok) {
         const data = await response.json()
         setMatchData(data)
       } else {
         console.error('Failed to fetch match data')
-        setMatchData(null)
+        if (!silent) setMatchData(null)
       }
     } catch (error) {
       console.error('Failed to fetch match data:', error)
-      setMatchData(null)
+      if (!silent) setMatchData(null)
     } finally {
       setLoadingResults(false)
     }
@@ -193,6 +194,8 @@ export default function LeagueResultsPage({ params }: LeagueResultsPageProps) {
       setMatchData(null)
     }
   }, [selectedGameweek, fetchMatchData])
+
+  useLiveRefresh(() => fetchMatchData({ silent: true }))
 
   useEffect(() => {
     if (!user) {

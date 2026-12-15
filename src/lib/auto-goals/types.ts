@@ -18,8 +18,8 @@ export interface Fixture {
 
 export interface Match extends Fixture {
   goals: Goal[]
-  /** False when the goal list does not add up to the score. */
-  goalsComplete: boolean
+  /** Goals by both sides together, or null when unknown. The goal list can lag behind it. */
+  score: number | null
 }
 
 export interface SquadPlayer {

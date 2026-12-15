@@ -11,8 +11,8 @@ import type { Fixture, Goal, LoadSource, Match, MatchState, SquadPlayer } from '
 const BASE_URL = 'https://prod-public-api.livescore.com/v1/api/app'
 const LEAGUE = 'pol.1'
 
-/** Only read once a match is over, when corrections are rare. */
-const FINISHED_MATCH_CACHE: RequestInit = { next: { revalidate: 10 * 60 } }
+/** For what rarely changes: lineups, and the goals of a match that is over. */
+const SETTLED_CACHE: RequestInit = { next: { revalidate: 10 * 60 } }
 
 /** Incident types (`IT`) that are goals. Others are cards, assists, VAR, missed penalties. */
 const GOAL = 36
@@ -73,13 +73,13 @@ function parseGoals(incidents: Record<string, RawIncident[]> = {}): Goal[] {
   return goals
 }
 
-async function fetchFinishedMatch(event: RawEvent) {
+async function fetchMatchDetails(event: RawEvent, state: MatchState) {
   const [{ Incs }, { Lu = [] }] = await Promise.all([
     fetchJson<{ Incs?: Record<string, RawIncident[]> }>(
       `${BASE_URL}/incidents/soccer/${event.Eid}?locale=en`,
-      FINISHED_MATCH_CACHE
+      state === 'finished' ? SETTLED_CACHE : { cache: 'no-store' }
     ),
-    fetchJson<{ Lu?: RawLineup[] }>(`${BASE_URL}/lineups/soccer/${event.Eid}?locale=en`, FINISHED_MATCH_CACHE),
+    fetchJson<{ Lu?: RawLineup[] }>(`${BASE_URL}/lineups/soccer/${event.Eid}?locale=en`, SETTLED_CACHE),
   ])
   const lineups = Lu.map((lineup) => ({
     teamId: (lineup.Tnb === 1 ? event.T1 : event.T2)[0].ID,
@@ -128,14 +128,14 @@ export const loadLivescore: LoadSource = async (clubs, start, end) => {
   const squads = new Map<string, SquadPlayer[]>()
   const matches = await Promise.all(
     events.map(async ({ event, fixture }): Promise<Match> => {
-      if (fixture.state !== 'finished') return { ...fixture, goals: [], goalsComplete: false }
+      if (fixture.state !== 'finished' && fixture.state !== 'live') return { ...fixture, goals: [], score: null }
       try {
-        const { goals, lineups } = await fetchFinishedMatch(event)
+        const { goals, lineups } = await fetchMatchDetails(event, fixture.state)
         lineups.forEach(({ teamId, players }) => players.length > 0 && squads.set(teamId, players))
-        return { ...fixture, goals, goalsComplete: goals.length === Number(event.Tr1) + Number(event.Tr2) }
+        return { ...fixture, goals, score: Number(event.Tr1) + Number(event.Tr2) }
       } catch (error) {
         console.error('auto-goals: match unavailable', error)
-        return { ...fixture, goals: [], goalsComplete: false }
+        return { ...fixture, goals: [], score: null }
       }
     })
   )

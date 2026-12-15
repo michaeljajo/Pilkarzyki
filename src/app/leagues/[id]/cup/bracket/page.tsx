@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
+import { useLiveRefresh } from '@/hooks/useLiveRefresh'
 import { CupGroupTable } from '@/components/CupGroupTable'
 import { KnockoutBracket } from '@/components/KnockoutBracket'
 
@@ -133,17 +134,19 @@ export default function CupStandingsPage({ params }: CupStandingsPageProps) {
     resolveParams()
   }, [params])
 
-  const fetchCupData = useCallback(async () => {
+  const fetchCupData = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true)
-      setError(null)
+      if (!silent) {
+        setLoading(true)
+        setError(null)
+      }
 
       // Fetch group standings
       const standingsResponse = await fetch(`/api/cups/${cupId}/group-standings`)
       if (standingsResponse.ok) {
         const standingsData = await standingsResponse.json()
         setCupStandingsData(standingsData)
-      } else {
+      } else if (!silent) {
         const errorData = await standingsResponse.json().catch(() => ({}))
         setError(errorData.error || 'Nie udało się pobrać tabeli pucharu')
         setLoading(false)
@@ -158,7 +161,7 @@ export default function CupStandingsPage({ params }: CupStandingsPageProps) {
       }
     } catch (error) {
       console.error('Failed to fetch cup data:', error)
-      setError('Błąd podczas pobierania danych pucharu')
+      if (!silent) setError('Błąd podczas pobierania danych pucharu')
     } finally {
       setLoading(false)
     }
@@ -169,6 +172,10 @@ export default function CupStandingsPage({ params }: CupStandingsPageProps) {
       fetchCupData()
     }
   }, [cupId, fetchCupData])
+
+  useLiveRefresh(() => {
+    if (cupId) fetchCupData({ silent: true })
+  })
 
   useEffect(() => {
     if (!user) {

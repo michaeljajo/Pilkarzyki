@@ -21,9 +21,17 @@ async function withRequestSlot<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
+/** How long to leave a feed alone after it turned us away. */
+const REFUSED_PAUSE_MS = 10 * 60 * 1000
+const REFUSALS = [403, 429]
+const pausedUntil = new Map<string, number>()
+
 export function fetchJson<T>(url: string, cache: RequestInit): Promise<T> {
+  const { host } = new URL(url)
   return withRequestSlot(async () => {
+    if (Date.now() < (pausedUntil.get(host) ?? 0)) throw new Error(`${host} refused earlier, pausing`)
     const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), ...cache })
+    if (REFUSALS.includes(response.status)) pausedUntil.set(host, Date.now() + REFUSED_PAUSE_MS)
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
     return (await response.json()) as T
   })

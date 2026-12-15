@@ -66,7 +66,7 @@ async function main() {
       .eq('gameweek_id', gameweek.id)
     if (resultsError) throw new Error(resultsError.message)
 
-    const suggestions = await fetchAutoGoals(players, new Date(gameweek.start_date), new Date(gameweek.end_date))
+    const { results: suggestions } = await fetchAutoGoals(players, new Date(gameweek.start_date), new Date(gameweek.end_date))
     const enteredById = new Map(entered.map((row) => [row.player_id as string, row]))
 
     let same = 0

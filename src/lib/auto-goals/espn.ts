@@ -3,13 +3,17 @@ import type { Club, LoadSource, Match, MatchState, SquadPlayer } from './types'
 
 /**
  * ESPN's public football feed: league matches with their goals, and club
- * squads. Covers every league we use except Ekstraklasa. No key and no account, and it answers ordinary server requests.
+ * squads. Covers every league we use except Ekstraklasa. No key and no account,
+ * and it answers ordinary server requests.
  * It is undocumented though, so callers must treat any failure as "ask the
  * admin" and never as "nobody scored".
  */
 
 const BASE_URL = 'https://site.api.espn.com/apis/site/v2/sports/soccer'
 const DAY_MS = 24 * 60 * 60 * 1000
+
+/** How long a day's page is reused while none of its matches is being played. */
+const QUIET_PAGE_MS = 15 * 60 * 1000
 
 /** Squads barely change, and there is one request per club, so keep them a day. */
 const SQUAD_CACHE_SECONDS = 24 * 60 * 60
@@ -56,12 +60,11 @@ function parseLeague(uid: string): string | undefined {
   return LEAGUE_BY_ID[uid.match(/~l:(\d+)~/)?.[1] ?? '']
 }
 
-/** Keeps the leagues we use and the matches that kick off in the window. */
-function parseMatches(raw: RawScoreboard, start: Date, end: Date): Match[] {
+/** Keeps the matches of the leagues we use. */
+function parseMatches(raw: RawScoreboard): Match[] {
   return (raw.events ?? []).flatMap((event) => {
     const league = parseLeague(event.uid)
-    const kickoff = new Date(event.date)
-    if (!league || kickoff < start || kickoff > end) return []
+    if (!league) return []
 
     const { competitors, details = [] } = event.competitions[0]
     const scored = details.filter((detail) => detail.scoringPlay && !detail.shootout)
@@ -70,20 +73,42 @@ function parseMatches(raw: RawScoreboard, start: Date, end: Date): Match[] {
       const scorer = detail.athletesInvolved?.[0]
       return scorer ? [{ playerId: scorer.id, ownGoal: Boolean(detail.ownGoal) }] : []
     })
-    const totalScore = competitors.reduce((sum, side) => sum + Number(side.score ?? 0), 0)
 
     return [
       {
         id: event.id,
         league,
         state: parseState(event.status.type),
-        kickoff,
+        kickoff: new Date(event.date),
         teamIds: competitors.map((side) => side.team.id),
         goals,
-        goalsComplete: goals.length === totalScore,
+        score: competitors.reduce((sum, side) => sum + Number(side.score ?? 0), 0),
       },
     ]
   })
+}
+
+const dayPages = new Map<string, { fetchedAt: number; matches: Match[] }>()
+
+/**
+ * All matches of one day. While goals are followed live this is called every
+ * minute, so days without a match in progress are answered from memory.
+ * (Next's own cache cannot hold them: a busy day exceeds its 2 MB limit.)
+ */
+async function fetchDay(day: string): Promise<Match[]> {
+  const now = Date.now()
+  const page = dayPages.get(day)
+  if (page && now - page.fetchedAt < QUIET_PAGE_MS) {
+    const inProgress = page.matches.some(
+      (match) => (match.state === 'scheduled' || match.state === 'live') && match.kickoff.getTime() <= now
+    )
+    if (!inProgress) return page.matches
+  }
+  const matches = parseMatches(
+    await fetchJson<RawScoreboard>(`${BASE_URL}/all/scoreboard?dates=${day}&limit=1000`, { cache: 'no-store' })
+  )
+  dayPages.set(day, { fetchedAt: now, matches })
+  return matches
 }
 
 /** Every match in the leagues we use that kicks off between `start` and `end`. */
@@ -95,11 +120,8 @@ export async function fetchEspnMatches(start: Date, end: Date): Promise<Match[]>
   for (let day = firstDay; day <= end.getTime(); day += DAY_MS) {
     days.push(new Date(day).toISOString().slice(0, 10).replaceAll('-', ''))
   }
-  // Not cached: scores change, and a busy day exceeds Next's 2 MB cache limit.
-  const pages = await Promise.all(
-    days.map((day) => fetchJson<RawScoreboard>(`${BASE_URL}/all/scoreboard?dates=${day}&limit=1000`, { cache: 'no-store' }))
-  )
-  return pages.flatMap((page) => parseMatches(page, start, end))
+  const matches = (await Promise.all(days.map(fetchDay))).flat()
+  return matches.filter((match) => match.kickoff >= start && match.kickoff <= end)
 }
 
 async function fetchSquad({ league, teamId }: Club): Promise<SquadPlayer[]> {

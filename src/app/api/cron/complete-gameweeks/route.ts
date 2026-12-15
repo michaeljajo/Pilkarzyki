@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { recalculateGameweek } from '@/lib/recalculate-gameweek'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -41,6 +42,14 @@ export async function GET(request: NextRequest) {
     // Process each expired gameweek
     for (const gameweek of expiredGameweeks) {
       try {
+
+        // Settle knockout ties that were still waiting for a player's result.
+        // Without any results there is nothing to settle.
+        const { count: resultCount } = await supabaseAdmin
+          .from('results')
+          .select('id', { count: 'exact', head: true })
+          .eq('gameweek_id', gameweek.id)
+        if (resultCount) await recalculateGameweek(gameweek.id, { isFinal: true })
 
         // Mark gameweek as completed
         const { error: updateError } = await supabaseAdmin

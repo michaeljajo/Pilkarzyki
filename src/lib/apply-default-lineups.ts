@@ -32,7 +32,7 @@ export interface ApplyGameweek {
 
 /**
  * Materialise default lineups ("żelazko") for every manager who has no lineup
- * for the given (already locked) gameweek — league lineups and, where a cup
+ * for the gameweek and can no longer set one, his own deadline having passed — league lineups and, where a cup
  * round maps to this gameweek, cup lineups too.
  *
  * Each default is validated against the manager's CURRENT squad before it is
@@ -43,8 +43,7 @@ export interface ApplyGameweek {
  *
  * This is the single source of truth shared by the nightly cron
  * (`/api/cron/apply-default-lineups`), the admin Panel's manual
- * "Zastosuj żelazka teraz" fallback, and the manager's own page, which applies
- * his default as soon as his deadline has passed.
+ * "Zastosuj żelazka teraz" fallback, live goals, and the manager's own page.
  */
 export async function applyDefaultLineupsForGameweek(
   gameweek: ApplyGameweek,
@@ -64,11 +63,15 @@ export async function applyDefaultLineupsForGameweek(
     return { appliedLineups, appliedCupLineups, errors }
   }
 
+  const deadlineOf = await getLineupDeadlines(gameweek.id)
   const managerIds = squads
     .map((s) => s.manager_id)
     .filter((id) => !onlyManagerId || id === onlyManagerId)
+    .filter((id) => isPastDeadline(deadlineOf(id)))
+  if (managerIds.length === 0) {
+    return { appliedLineups, appliedCupLineups, errors }
+  }
 
-  const deadlineOf = await getLineupDeadlines(gameweek.id)
   const changedTooLate = (managerId: string, updatedAt: string | undefined) =>
     !!updatedAt && new Date(updatedAt) > new Date(deadlineOf(managerId).at)
 
@@ -199,7 +202,7 @@ export async function applyDefaultLineupsForGameweek(
       const cupManagerIds = new Set<string>()
       cupMatches
         .flatMap((match) => [match.home_manager_id, match.away_manager_id])
-        .filter((id) => !onlyManagerId || id === onlyManagerId)
+        .filter((id) => managerIds.includes(id))
         .forEach((id) => cupManagerIds.add(id))
 
       const { data: existingCupLineups } = await supabaseAdmin

@@ -337,7 +337,6 @@ function calculateHeadToHead(managerA: string, managerB: string, matches: MatchR
  */
 export async function updateStandingsTable(leagueId: string, standings: ManagerStats[]): Promise<void> {
   try {
-    // Use a single atomic upsert operation with proper conflict resolution
     const standingsData = standings.map((stats, index) => ({
       league_id: leagueId,
       manager_id: stats.managerId,
@@ -352,35 +351,23 @@ export async function updateStandingsTable(leagueId: string, standings: ManagerS
       position: index + 1
     }))
 
-    // First, clear existing standings for this league using a direct delete
+    // Update in place, then drop managers who left. Deleting first would show
+    // an empty table to anyone looking while goals are coming in.
+    const { data: saved, error: upsertError } = await supabaseAdmin
+      .from('standings')
+      .upsert(standingsData, { onConflict: 'league_id,manager_id' })
+      .select('id')
+    if (upsertError) {
+      throw new Error(`Failed to update standings table: ${upsertError.message}`)
+    }
+
     const { error: deleteError } = await supabaseAdmin
       .from('standings')
       .delete()
       .eq('league_id', leagueId)
-
+      .not('id', 'in', `(${saved.map((row) => row.id).join(',')})`)
     if (deleteError) {
-      console.error('Warning: Could not clear existing standings:', deleteError.message)
-      // Continue with upsert as fallback
-    }
-
-    // Insert all new standings at once
-    const { error: insertError } = await supabaseAdmin
-      .from('standings')
-      .insert(standingsData)
-
-    if (insertError) {
-      logger.debug('Insert failed, trying upsert as fallback:', insertError.message)
-
-      // Fallback to upsert if insert fails due to conflicts
-      const { error: upsertError } = await supabaseAdmin
-        .from('standings')
-        .upsert(standingsData, {
-          onConflict: 'league_id,manager_id'
-        })
-
-      if (upsertError) {
-        throw new Error(`Failed to update standings table: ${upsertError.message}`)
-      }
+      throw new Error(`Failed to update standings table: ${deleteError.message}`)
     }
 
     logger.debug(`Successfully updated standings for league ${leagueId}`)
@@ -605,23 +592,24 @@ export async function recalculateCupGroupStandings(cupId: string): Promise<void>
     standing.qualified = qualifiedIds.has(standing.manager_id)
   }
 
-  // Update database
-  // First delete existing standings for this cup
-  await supabaseAdmin
-    .from('cup_group_standings')
-    .delete()
-    .eq('cup_id', cupId)
-
-  // Insert new standings
+  // Update in place, then drop rows that no longer apply (see updateStandingsTable).
   if (allStandings.length > 0) {
-    const { error } = await supabaseAdmin
+    const { data: saved, error } = await supabaseAdmin
       .from('cup_group_standings')
-      .insert(allStandings)
+      .upsert(allStandings, { onConflict: 'cup_id,group_name,manager_id' })
+      .select('id')
 
     if (error) {
       console.error('Error updating cup group standings:', error)
       throw error
     }
+
+    const { error: deleteError } = await supabaseAdmin
+      .from('cup_group_standings')
+      .delete()
+      .eq('cup_id', cupId)
+      .not('id', 'in', `(${saved.map((row) => row.id).join(',')})`)
+    if (deleteError) throw deleteError
   }
 
   logger.debug(`Successfully updated cup group standings for cup ${cupId}`)
