@@ -65,7 +65,7 @@ export default async function DraftPage({ params }: DraftPageProps) {
   return (
     <div className="min-h-screen bg-white">
       {/* Takeover header: full-screen, no tab bar, with a single explicit exit. */}
-      <header className="sticky top-0 z-50 bg-white border-b border-gray-200">
+      <header className="sticky top-safe z-50 bg-white border-b border-gray-200">
         <div className={`${APP_CONTAINER} h-16 flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-2 min-w-0">
             <Image src="/pilkarzyki-logo.png" alt="Piłkarzyki" width={120} height={30} priority />

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 import { assertLeagueMutableByGameweek, requireLeagueAdminByGameweek } from '@/lib/auth-helpers'
 
 export async function PUT(
@@ -54,6 +55,7 @@ export async function PUT(
 
     // If gameweek is being marked as completed, advance the league's current_gameweek
     if (currentGameweek && updates.is_completed === true && currentGameweek.is_completed === false) {
+      notifyAfterResponse(id)
 
       // Get current league data
       const { data: league } = await supabaseAdmin

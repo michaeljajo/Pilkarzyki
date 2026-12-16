@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Trophy, Plus } from 'lucide-react'
 import { LeaguesGrid } from '@/components/LeaguesGrid'
 import { DashboardNav } from '@/components/DashboardNav'
+import { NotificationBanner } from '@/components/notifications/NotificationBanner'
 import { APP_CONTAINER, APP_CONTENT_Y } from '@/components/layout/appContainer'
 
 // Cached function to get or create user record
@@ -175,6 +176,8 @@ export default async function DashboardPage() {
             on its own. The h1 stays for screen readers and the document outline,
             which would otherwise have no heading at all. */}
         <h1 className="sr-only">Moje Ligi</h1>
+
+        <NotificationBanner />
 
         {/* Lone action: full-width on phones, right-aligned above the grid on
             wider screens, where the title used to sit opposite it. */}

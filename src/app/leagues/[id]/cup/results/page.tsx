@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { readLinkedWeek } from '@/utils/linked-week'
 import { CupGameweekSelector } from '@/components/CupGameweekSelector'
 import { CupMatchCard } from '@/components/CupMatchCard'
 
@@ -191,6 +192,10 @@ export default function CupResultsPage({ params }: CupResultsPageProps) {
 
       // Find the first incomplete gameweek
       activeGameweek = sortedGameweeks.find((cgw: CupGameweek) => !cgw.gameweek?.is_completed)
+
+      // A notification links to its own gameweek.
+      const linkedWeek = readLinkedWeek()
+      activeGameweek = sortedGameweeks.find((cgw) => cgw.gameweek?.week === linkedWeek) ?? activeGameweek
 
       // If all gameweeks are completed, show the last one
       if (!activeGameweek) {

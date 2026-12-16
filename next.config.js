@@ -36,6 +36,11 @@ const nextConfig = {
     minimumCacheTTL: 60,
   },
 
+  // Phones must pick up a changed service worker at once.
+  async headers() {
+    return [{ source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }];
+  },
+
   // Permanent (308) redirects from the legacy /dashboard IA to the new
   // /leagues IA. Order matters: first match wins, so specific/renamed routes
   // are listed before generic catch-alls. Keep these so external links and

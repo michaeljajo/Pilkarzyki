@@ -5,6 +5,10 @@ import { recalculateGameweek } from '@/lib/recalculate-gameweek'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+/**
+ * Closes gameweeks that have ended. Runs at night, so it sends no notifications:
+ * /api/cron/results-notifications does that in the morning.
+ */
 export async function GET(request: NextRequest) {
   try {
     // Verify this is a legitimate cron request

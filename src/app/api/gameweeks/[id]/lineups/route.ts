@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 import { recalculateGameweek } from '@/lib/recalculate-gameweek'
 import { assertLeagueMutableByGameweek, requireLeagueAdminByGameweek } from '@/lib/auth-helpers'
 
@@ -253,6 +254,7 @@ export async function PUT(
     await Promise.all(resultPromises)
 
     await recalculateGameweek(gameweekId, { isFinal: isFinal === true })
+    notifyAfterResponse(gameweekId)
 
     return NextResponse.json({ message: 'Results updated successfully' })
   } catch (error) {

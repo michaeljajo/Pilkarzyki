@@ -85,7 +85,7 @@ export function AppShell({ leagueId, leagueName, hasCup, isAdmin, children }: Ap
     window.scrollTo(0, 0)
   }, [pathname])
 
-  // Publish the sticky header's height as --app-header-h so descendants can pin
+  // Publish how far down the sticky header reaches as --app-header-h so descendants can pin
   // themselves just below it (e.g. the squad bench). Measured rather than
   // hardcoded: the header is one row on mobile and two on desktop, so any fixed
   // number is wrong at one breakpoint — which is how the bench ended up sliding
@@ -98,7 +98,8 @@ export function AppShell({ leagueId, leagueName, hasCup, isAdmin, children }: Ap
       root.style.setProperty('--app-header-h', '0px')
       return
     }
-    const apply = () => root.style.setProperty('--app-header-h', `${el.offsetHeight}px`)
+    const apply = () =>
+      root.style.setProperty('--app-header-h', `calc(${el.offsetHeight}px + env(safe-area-inset-top, 0px))`)
     apply()
     const observer = new ResizeObserver(apply)
     observer.observe(el)
@@ -128,7 +129,7 @@ export function AppShell({ leagueId, leagueName, hasCup, isAdmin, children }: Ap
       {/* Header — sticky and in normal flow, so it reserves its own height and
           content is never rendered underneath it. The border/background is
           full-bleed; the rows inside sit in the shared container. */}
-      <header ref={headerRef} className="sticky top-0 z-50 bg-white border-b border-gray-200">
+      <header ref={headerRef} className="sticky top-safe z-50 bg-white border-b border-gray-200">
         {/* Row 1: logo + league name (left), avatar menu (right). */}
         <div className={`${CONTAINER} h-16 flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0">

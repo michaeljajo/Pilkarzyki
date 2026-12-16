@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { ClerkProvider } from '@clerk/nextjs'
 import { plPL } from '@clerk/localizations'
+import { ServiceWorkerRegistration } from '@/components/notifications/ServiceWorkerRegistration'
 import { ToastProvider } from '@/components/providers/ToastProvider'
 import "./globals.css";
 
@@ -14,6 +15,13 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Piłkarzyki",
   description: "Piłkarzyki — menedżer ligi fantasy football: składy, wyniki, tabele i puchar w jednym miejscu.",
+  appleWebApp: { capable: true, title: "Piłkarzyki", statusBarStyle: "black-translucent" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#061852",
+  // The page reaches under the iPhone's notch; globals.css keeps content clear of it.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -32,6 +40,7 @@ export default function RootLayout({
         <body className={`${inter.variable} antialiased`}>
           {children}
           <ToastProvider />
+          <ServiceWorkerRegistration />
         </body>
       </html>
     </ClerkProvider>

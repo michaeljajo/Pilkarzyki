@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { applyDefaultLineupsForGameweek } from '@/lib/apply-default-lineups'
 import { fetchAutoGoals, type AutoGoalsResult } from '@/lib/auto-goals'
 import { loadFieldedPlayers } from '@/lib/auto-goals/fielded-players'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 import { recalculateGameweek } from '@/lib/recalculate-gameweek'
 
 /**
@@ -100,6 +101,8 @@ export async function updateLiveGoals(gameweek: LiveGameweek): Promise<LiveGoals
 
     await recalculateGameweek(gameweek.id)
   }
+  // Also without changes, so a notification that could not be sent is retried.
+  notifyAfterResponse(gameweek.id)
   return { issues, nextGoalFrom }
 }
 

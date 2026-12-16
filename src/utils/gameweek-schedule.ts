@@ -240,3 +240,18 @@ export function formatInLeagueZone(
     minute: '2-digit',
   }).format(date)
 }
+
+/** "20:30" in the league's time zone. */
+export function formatTimeInLeagueZone(date: Date): string {
+  return new Intl.DateTimeFormat('pl-PL', {
+    timeZone: LEAGUE_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
+/** Midnight to 8:00 in the league's time zone, when nobody wants a notification. */
+export function isQuietHour(date: Date): boolean {
+  const hour = new Intl.DateTimeFormat('en-GB', { timeZone: LEAGUE_TIME_ZONE, hour: '2-digit', hourCycle: 'h23' }).format(date)
+  return Number(hour) < 8
+}

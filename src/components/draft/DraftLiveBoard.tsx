@@ -395,7 +395,7 @@ export function DraftLiveBoard({
        the 4rem takeover header and the 1rem top padding of <main>; the tab bar is
        the last flex item, so it lands on the viewport edge without any magic
        numbers. From md this reverts to ordinary page flow. */
-    <div className="flex flex-col h-[calc(100dvh-5rem)] overflow-hidden space-y-4 md:h-auto md:block md:overflow-visible md:space-y-6">
+    <div className="flex flex-col h-[calc(100dvh-5rem-env(safe-area-inset-top,0px))] overflow-hidden space-y-4 md:h-auto md:block md:overflow-visible md:space-y-6">
       {status === 'live' && myTurn && (
         <div className="shrink-0 rounded-xl bg-[#29544D] text-white px-6 py-2.5 text-center text-lg font-bold shadow-lg animate-pulse md:py-4 md:text-xl">
           TWOJA KOLEJ!

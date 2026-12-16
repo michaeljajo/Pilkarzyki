@@ -23,7 +23,7 @@ interface DashboardNavProps {
  */
 export function DashboardNav({ title }: DashboardNavProps) {
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-gray-200">
+    <header className="sticky top-safe z-50 bg-white border-b border-gray-200">
       <div className={`${APP_CONTAINER} h-16 flex items-center justify-between gap-3`}>
         <div className="flex items-center gap-3 min-w-0">
           <Link

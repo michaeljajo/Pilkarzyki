@@ -15,7 +15,7 @@ export default async function Home() {
   return (
     <div className="min-h-screen bg-white relative overflow-hidden">
       {/* Navigation */}
-      <nav className="bg-white sticky top-0 z-50 border-b border-gray-200">
+      <nav className="bg-white sticky top-safe z-50 border-b border-gray-200">
         <div className="max-w-7xl mx-auto" style={{ paddingLeft: '48px', paddingRight: '48px' }}>
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center" style={{ gap: '12px' }}>

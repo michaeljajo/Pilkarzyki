@@ -10,6 +10,7 @@
     "start": "next start",
     "lint": "eslint src scripts",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "kill:all": "bash scripts/kill-next-aggressive.sh",
     "kill:dev": "lsof -ti:3000 | xargs kill -9 2>/dev/null || true",
     "clean": "bash scripts/emergency-cleanup.sh && rm -rf node_modules/.cache"
@@ -32,6 +33,7 @@
     "svix": "^1.76.1",
     "tailwind-merge": "^3.3.1",
     "tsx": "^4.20.5",
+    "web-push": "^4.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -39,9 +41,11 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { recalculateLeagueStandings } from '@/utils/standings-calculator'
 import { calculateMatchScore, buildResultsMap } from '@/utils/own-goal-calculator'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 import { assertLeagueMutableByGameweek, requireLeagueAdminByGameweek } from '@/lib/auth-helpers'
 
 export async function GET(request: NextRequest) {
@@ -198,6 +199,8 @@ export async function POST(request: NextRequest) {
         // Don't fail the request if standings update fails
       }
     }
+
+    notifyAfterResponse(gameweek_id)
 
     return NextResponse.json({ result: resultData })
   } catch (error) {

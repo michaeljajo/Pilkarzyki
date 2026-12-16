@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@clerk/nextjs'
 import { useRouter } from 'next/navigation'
 import { useLiveRefresh } from '@/hooks/useLiveRefresh'
+import { readLinkedWeek } from '@/utils/linked-week'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Icon } from 'lucide-react'
 import { soccerBall } from '@lucide/lab'
@@ -175,6 +176,10 @@ export default function LeagueResultsPage({ params }: LeagueResultsPageProps) {
         // Get the next gameweek after the last completed one
         activeGameweek = sortedGameweeks.find(gw => gw.week === maxCompletedWeek + 1)
       }
+
+      // A notification links to its own gameweek.
+      const linkedWeek = readLinkedWeek()
+      activeGameweek = gameweeks.find(gw => gw.week === linkedWeek) ?? activeGameweek
 
       // If no active gameweek found (e.g., no completed gameweeks yet), default to first gameweek
       if (!activeGameweek) {

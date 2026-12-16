@@ -12,6 +12,7 @@ Always refer to @RULES.md and apply rules which are listed there.
   type errors**; `ignoreBuildErrors` was removed in August 2026.
 - **Typecheck**: `npm run typecheck`
 - **Lint**: `npm run lint` (ESLint over `src` and `scripts`)
+- **Unit tests**: `npm test` (Vitest, `src/**/*.test.ts`)
 - **Start**: `npm start`
 
 ### When the dev server misbehaves
@@ -101,6 +102,10 @@ NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 DATABASE_URL=
+
+# Push notifications (docs/notifications.md)
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
 ```
 
 ## Development Notes

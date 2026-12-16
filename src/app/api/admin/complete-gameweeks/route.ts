@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { auth } from '@clerk/nextjs/server'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 
 export const dynamic = 'force-dynamic'
 
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
           errors.push({ gameweekId: gameweek.id, error: updateError.message })
           continue
         }
+        notifyAfterResponse(gameweek.id)
 
         // After completing a gameweek, check if we need to advance the league
         // Find the first incomplete gameweek to set as current

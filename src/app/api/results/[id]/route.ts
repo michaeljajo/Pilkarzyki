@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { supabaseAdmin } from '@/lib/supabase'
+import { notifyAfterResponse } from '@/lib/match-notifications'
 import { assertLeagueMutableByResult, requireLeagueAdminByResult } from '@/lib/auth-helpers'
 
 export async function DELETE(
@@ -24,14 +25,17 @@ export async function DELETE(
       return NextResponse.json({ error: mutable.error }, { status: mutable.status })
     }
 
-    const { error } = await supabaseAdmin
+    const { data: deleted, error } = await supabaseAdmin
       .from('results')
       .delete()
       .eq('id', id)
+      .select('gameweek_id')
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
+
+    for (const { gameweek_id } of deleted) notifyAfterResponse(gameweek_id)
 
     return NextResponse.json({ message: 'Result deleted successfully' })
   } catch (error) {

@@ -360,6 +360,13 @@ export async function verifyLeagueAdmin(clerkUserId: string, leagueId: string): 
   }
 }
 
+/** The user's id in our database, or null when he is not in it yet. */
+export async function getUserIdByClerkId(clerkUserId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('users').select('id').eq('clerk_id', clerkUserId).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.id ?? null
+}
+
 /**
  * Checks if a user administers any leagues
  * Uses the league_admins junction table to support multiple admins per league
