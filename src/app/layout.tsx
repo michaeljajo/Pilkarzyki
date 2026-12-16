@@ -15,12 +15,14 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Piłkarzyki",
   description: "Piłkarzyki — menedżer ligi fantasy football: składy, wyniki, tabele i puchar w jednym miejscu.",
-  appleWebApp: { capable: true, title: "Piłkarzyki", statusBarStyle: "black-translucent" },
+  // Not "black-translucent": newer iPhones blur whatever lies under that status bar, our header
+  // included. iOS reads this only when the app is added to the home screen.
+  appleWebApp: { capable: true, title: "Piłkarzyki", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
   themeColor: "#061852",
-  // The page reaches under the iPhone's notch; globals.css keeps content clear of it.
+  // Lets the page fill the screen; globals.css keeps content clear of the notch and the home bar.
   viewportFit: "cover",
 };
 

@@ -3,6 +3,10 @@
 The app is a PWA: `src/app/manifest.ts` makes it installable and `public/sw.js`
 shows notifications. The service worker caches nothing.
 
+iPhones read the app's name, icon and status bar style only when it is added to
+the home screen, so a change to any of them needs the app removed and added
+again. That also turns notifications off until they are enabled in the new copy.
+
 | Notification | Sent | Code |
 |---|---|---|
 | Lineup reminder | in the last hour before a manager's own deadline, if a lineup is missing | `src/lib/lineup-reminders.ts` |
