@@ -70,7 +70,7 @@ Reconstructed from `git log --diff-filter=A`:
 | 2026-12-15 | `038_close_public_access.sql` — **APPLIED** 2026-12-15 |
 | 2026-12-15 | `039_club_kickoff_opponent.sql` — **APPLIED** 2026-12-15 |
 | 2026-12-16 | `040_push_notifications.sql` — **APPLIED** 2026-12-16 |
-| 2026-12-17 | `041_goal_removal_notifications.sql` — not applied yet; run it before deploying |
+| 2026-12-17 | `041_goal_removal_notifications.sql` — **APPLIED** 2026-12-17 |
 
 `007_update_goals_range.sql` does not describe production: its
 `goals_range_check` constraint was found missing on 2026-10-15 when the first
