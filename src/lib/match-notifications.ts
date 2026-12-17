@@ -1,23 +1,27 @@
 import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { loadNextMatches } from '@/lib/club-kickoffs'
-import { loadSubscribedUserIds, sendPushToUser } from '@/lib/push'
+import { loadSubscribedUserIds, sendPushToUser, type NotificationKind } from '@/lib/push'
 import {
-  findChangedPlayers,
-  findNewGoals,
   isFinished,
+  keepReceived,
   planGoalNotifications,
   planResultNotifications,
+  receiptOf,
+  trackGoals,
+  type GoalTally,
   type NotifiableFixture,
   type PlannedNotification,
   type PlayerGoals,
+  type PlayerGoalState,
 } from '@/lib/match-notification-plan'
 import { getTeamOrManagerName } from '@/utils/team-name-resolver'
 
 /**
- * Tells managers about goals in their matches, and about each match once its
- * last player has finished. Call `notifyAfterResponse` wherever results have
- * been written and scores recalculated, or a gameweek has been closed.
+ * Tells managers about goals in their matches, about announced goals that are
+ * taken away, and about each match once its last player has finished. Call
+ * `notifyAfterResponse` wherever results have been written and scores
+ * recalculated, or a gameweek has been closed.
  */
 
 /** After this long a result is old news, and an admin's correction to it as well. */
@@ -104,6 +108,7 @@ async function loadFixtures(gameweek: Gameweek): Promise<NotifiableFixture[]> {
       managerId,
       name: nameOf(managerId),
       playerIds: leagueLineups.get(managerId) ?? null,
+      extraTimePlayerIds: [],
     })
     const home = side(match.home_manager_id)
     const away = side(match.away_manager_id)
@@ -142,6 +147,7 @@ async function loadFixtures(gameweek: Gameweek): Promise<NotifiableFixture[]> {
           managerId,
           name: nameOf(managerId),
           playerIds: extraTimeCounts ? [...(lineup ?? []), ...extraTimeOf(managerId)] : lineup,
+          extraTimePlayerIds: extraTimeOf(managerId),
         }
       }
       const managers = [match.home_manager_id, match.away_manager_id]
@@ -173,42 +179,94 @@ async function loadPlayers(playerIds: string[]) {
 const sendAll = (notifications: PlannedNotification[]) =>
   Promise.all(notifications.map(({ userId, payload, key }) => sendPushToUser(userId, payload, key)))
 
+/** Receipts of the notifications of this kind that users already have. */
+async function loadReceipts(kind: NotificationKind, planned: PlannedNotification[]): Promise<Set<string>> {
+  if (planned.length === 0) return new Set()
+  const rows = unwrap(
+    await supabaseAdmin
+      .from('notification_log')
+      .select('user_id, ref_key')
+      .eq('kind', kind)
+      .in('ref_key', [...new Set(planned.map(({ key }) => key.refKey))])
+  )
+  return new Set(rows.map((row) => receiptOf(row.user_id, row.ref_key)))
+}
+
+async function loadGoalState(gameweekId: string): Promise<Map<string, PlayerGoalState>> {
+  const rows = unwrap(
+    await supabaseAdmin
+      .from('goal_notification_state')
+      .select(
+        'player_id, goals_counter, goals_standing, goals_dropped_to, goals_dropped_at, own_goals_counter, own_goals_standing, own_goals_dropped_to, own_goals_dropped_at'
+      )
+      .eq('gameweek_id', gameweekId)
+  )
+  const tally = (
+    counter: number,
+    standing: number[],
+    droppedTo: number | null,
+    droppedAt: string | null
+  ): GoalTally => ({
+    counter,
+    standing,
+    drop: droppedTo === null || droppedAt === null ? null : { to: droppedTo, since: new Date(droppedAt) },
+  })
+  return new Map(
+    rows.map((row) => [
+      row.player_id as string,
+      {
+        playerId: row.player_id,
+        goals: tally(row.goals_counter, row.goals_standing, row.goals_dropped_to, row.goals_dropped_at),
+        ownGoals: tally(
+          row.own_goals_counter,
+          row.own_goals_standing,
+          row.own_goals_dropped_to,
+          row.own_goals_dropped_at
+        ),
+      },
+    ])
+  )
+}
+
+async function saveGoalState(gameweekId: string, states: PlayerGoalState[]): Promise<void> {
+  const { error } = await supabaseAdmin.from('goal_notification_state').upsert(
+    states.map(({ playerId, goals, ownGoals }) => ({
+      gameweek_id: gameweekId,
+      player_id: playerId,
+      goals_counter: goals.counter,
+      goals_standing: goals.standing,
+      goals_dropped_to: goals.drop?.to ?? null,
+      goals_dropped_at: goals.drop?.since.toISOString() ?? null,
+      own_goals_counter: ownGoals.counter,
+      own_goals_standing: ownGoals.standing,
+      own_goals_dropped_to: ownGoals.drop?.to ?? null,
+      own_goals_dropped_at: ownGoals.drop?.since.toISOString() ?? null,
+    }))
+  )
+  if (error) throw new Error(error.message)
+}
+
 async function announceGoals(
   gameweek: Gameweek,
   fixtures: NotifiableFixture[],
   players: Awaited<ReturnType<typeof loadPlayers>>,
   subscribers: Set<string>,
-  current: PlayerGoals[]
+  current: PlayerGoals[],
+  stored: Map<string, PlayerGoalState>
 ) {
-  const notified = new Map(
-    unwrap(
-      await supabaseAdmin
-        .from('goal_notification_state')
-        .select('player_id, goals_notified, own_goals_notified')
-        .eq('gameweek_id', gameweek.id)
-    ).map((row) => [
-      row.player_id as string,
-      { playerId: row.player_id, goals: row.goals_notified, ownGoals: row.own_goals_notified } as PlayerGoals,
-    ])
-  )
-  const changed = findChangedPlayers(current, notified)
+  const { scored, removed, changed } = trackGoals(current, stored, new Date(), gameweek.is_completed)
   if (changed.length === 0) return
 
-  // Goals changed in a gameweek that is over are corrections.
-  if (!gameweek.is_completed) {
-    const planned = planGoalNotifications(gameweek.id, findNewGoals(current, notified), fixtures, players)
-    await sendAll(planned.filter(({ userId }) => subscribers.has(userId)))
-  }
+  const plan = (kind: 'goal' | 'goal_removed', goals: typeof scored) =>
+    planGoalNotifications(kind, gameweek.id, goals, fixtures, players).filter(({ userId }) => subscribers.has(userId))
 
-  const { error } = await supabaseAdmin.from('goal_notification_state').upsert(
-    changed.map(({ playerId, goals, ownGoals }) => ({
-      gameweek_id: gameweek.id,
-      player_id: playerId,
-      goals_notified: goals,
-      own_goals_notified: ownGoals,
-    }))
-  )
-  if (error) throw new Error(error.message)
+  // One after the other: a goal given to another player arrives before it is taken from the first.
+  await sendAll(plan('goal', scored))
+  const removals = plan('goal_removed', removed)
+  await sendAll(keepReceived(removals, await loadReceipts('goal', removals)))
+
+  // Last, so that a run cut short is repeated. What it did send is not sent again.
+  await saveGoalState(gameweek.id, changed)
 }
 
 async function announceResults(
@@ -227,20 +285,11 @@ async function announceResults(
   const hasNoMatch = (playerId: string) => matchOf(players.get(playerId)?.club) === null
   const state = { isLocked: now >= new Date(gameweek.lock_date).getTime(), isCompleted: gameweek.is_completed }
   const finished = fixtures.filter((fixture) => isFinished(fixture, state, hasPlayed, hasNoMatch))
-  const planned = planResultNotifications(gameweek, finished).filter(({ userId }) => subscribers.has(userId))
-  if (planned.length === 0) return
+  const planned = planResultNotifications(gameweek.id, finished).filter(({ userId }) => subscribers.has(userId))
 
   // Asked every minute until the gameweek ends, so skip what was sent long ago.
-  const sent = new Set(
-    unwrap(
-      await supabaseAdmin
-        .from('notification_log')
-        .select('user_id, ref_key')
-        .eq('kind', 'results')
-        .in('ref_key', [...new Set(planned.map(({ key }) => key.refKey))])
-    ).map((row) => `${row.user_id} ${row.ref_key}`)
-  )
-  await sendAll(planned.filter(({ userId, key }) => !sent.has(`${userId} ${key.refKey}`)))
+  const sent = await loadReceipts('results', planned)
+  await sendAll(planned.filter(({ userId, key }) => !sent.has(receiptOf(userId, key.refKey))))
 }
 
 /** Never throws. */
@@ -253,12 +302,16 @@ export async function notifyMatchEvents(gameweekId: string): Promise<void> {
         .eq('id', gameweekId)
         .single()
     )
+    // Before the results: were it read after them, a run overlapping this one
+    // could take a goal off the state that these results still contain, and
+    // the goal would be announced as a new one.
+    const goalState = await loadGoalState(gameweekId)
     const [fixtures, subscribers, results] = await Promise.all([
       loadFixtures(gameweek),
       loadSubscribedUserIds(),
       supabaseAdmin
         .from('results')
-        .select('player_id, goals, own_goals, has_played')
+        .select('player_id, goals, own_goals, has_played, is_automatic')
         .eq('gameweek_id', gameweekId)
         .then(unwrap),
     ])
@@ -267,19 +320,22 @@ export async function notifyMatchEvents(gameweekId: string): Promise<void> {
         fixtures.flatMap((fixture) => [
           ...(fixture.home.playerIds ?? []),
           ...(fixture.away.playerIds ?? []),
+          ...fixture.home.extraTimePlayerIds,
+          ...fixture.away.extraTimePlayerIds,
           ...fixture.decidingPlayerIds,
         ])
       ),
     ])
-    const goals = results.map((row) => ({
+    const goals = results.map((row): PlayerGoals => ({
       playerId: row.player_id as string,
       goals: (row.goals ?? 0) as number,
       ownGoals: (row.own_goals ?? 0) as number,
+      isAutomatic: row.is_automatic,
     }))
     const played = new Set(results.filter((row) => row.has_played).map((row) => row.player_id as string))
 
     // Goals first, so the last goal of a match arrives before its result.
-    await announceGoals(gameweek, fixtures, players, subscribers, goals)
+    await announceGoals(gameweek, fixtures, players, subscribers, goals, goalState)
     await announceResults(gameweek, fixtures, players, subscribers, played)
   } catch (cause) {
     console.error(`notifications: gameweek ${gameweekId} failed`, cause)

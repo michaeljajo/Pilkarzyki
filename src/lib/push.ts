@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 
 /** Sends push notifications to a user's phones and browsers. */
 
-export type NotificationKind = 'lineup_reminder' | 'goal' | 'results'
+export type NotificationKind = 'lineup_reminder' | 'goal' | 'goal_removed' | 'results'
 
 export interface PushPayload {
   title: string
@@ -34,6 +34,7 @@ const SEND_TIMEOUT_MS = 8000
 const TTL_SECONDS: Record<NotificationKind, number> = {
   lineup_reminder: 60 * 60,
   goal: 4 * 60 * 60,
+  goal_removed: 4 * 60 * 60,
   results: 24 * 60 * 60,
 }
 

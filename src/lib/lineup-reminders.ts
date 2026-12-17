@@ -1,7 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase'
-import { evaluateDefaultLineup } from '@/lib/default-lineup-validation'
 import { getLineupDeadlines, type LineupDeadline } from '@/lib/lineup-deadline'
-import { SQUAD_PLAYER_COLUMNS, groupPlayersByManager, type PlayerRow } from '@/lib/player-mapper'
 import { loadSubscribedUserIds, sendPushToUser, type PushPayload } from '@/lib/push'
 import { formatTimeInLeagueZone } from '@/utils/gameweek-schedule'
 
@@ -26,18 +24,14 @@ export function buildReminder(input: {
   now: Date
   /** Only the cup lineup is missing. */
   onlyCup: boolean
-  /** His default will be played in every match he has no lineup for. */
-  defaultWillPlay: boolean
 }): PushPayload {
-  const { leagueId, gameweek, deadline, now, onlyCup, defaultWillPlay } = input
+  const { leagueId, gameweek, deadline, now, onlyCup } = input
   const deadlineAt = new Date(deadline.at)
   const minutes = Math.ceil((deadlineAt.getTime() - now.getTime()) / MINUTE_MS)
   const club = deadline.club ? ` (${deadline.club})` : ''
   return {
     title: `⏰ Ustaw skład ${onlyCup ? 'pucharowy ' : ''}na kolejkę ${gameweek.week}`,
-    body:
-      `Zostało ${minutes} min — skład zamyka się o ${formatTimeInLeagueZone(deadlineAt)}${club}.` +
-      (defaultWillPlay ? ' Jeśli nic nie zmienisz, zagra żelazko.' : ''),
+    body: `Zostało ${minutes} min — skład zamyka się o ${formatTimeInLeagueZone(deadlineAt)}${club}.`,
     url: `/leagues/${leagueId}/squad`,
     tag: `lineup_reminder:${gameweek.id}`,
   }
@@ -62,42 +56,23 @@ async function remindForGameweek(gameweek: Gameweek, subscribers: Set<string>, n
     .filter((id) => subscribers.has(id) && isReminderDue(deadlineOf(id).at, now))
   if (dueIds.length === 0) return
 
-  const [lineups, cupRounds, defaults, squadPlayers] = await Promise.all([
+  const [lineups, cupRounds] = await Promise.all([
     supabaseAdmin.from('lineups').select('manager_id').eq('gameweek_id', gameweek.id).then(unwrap),
-    supabaseAdmin.from('cup_gameweeks').select('id, cup_id').eq('league_gameweek_id', gameweek.id).then(unwrap),
-    supabaseAdmin
-      .from('default_lineups')
-      .select('manager_id, player_ids, cup_week_player_ids')
-      .eq('league_id', gameweek.league_id)
-      .in('manager_id', dueIds)
-      .then(unwrap),
-    supabaseAdmin
-      .from('players')
-      .select(SQUAD_PLAYER_COLUMNS)
-      .eq('league_id', gameweek.league_id)
-      .in('manager_id', dueIds)
-      .then(unwrap),
+    supabaseAdmin.from('cup_gameweeks').select('id').eq('league_gameweek_id', gameweek.id).then(unwrap),
   ])
   const cupRoundIds = cupRounds.map((round) => round.id)
-  const [cupMatches, cupLineups, cupDefaults] = await Promise.all([
+  const [cupMatches, cupLineups] = await Promise.all([
     supabaseAdmin
       .from('cup_matches')
       .select('home_manager_id, away_manager_id')
       .in('cup_gameweek_id', cupRoundIds)
       .then(unwrap),
     supabaseAdmin.from('cup_lineups').select('manager_id').in('cup_gameweek_id', cupRoundIds).then(unwrap),
-    supabaseAdmin
-      .from('default_cup_lineups')
-      .select('manager_id, player_ids')
-      .in('cup_id', cupRounds.map((round) => round.cup_id))
-      .in('manager_id', dueIds)
-      .then(unwrap),
   ])
 
   const hasLineup = new Set(lineups.map((row) => row.manager_id))
   const hasCupLineup = new Set(cupLineups.map((row) => row.manager_id))
   const playsCup = new Set(cupMatches.flatMap((match) => [match.home_manager_id, match.away_manager_id]))
-  const squadOf = groupPlayersByManager(squadPlayers as unknown as PlayerRow[])
 
   await Promise.all(
     dueIds.map(async (managerId) => {
@@ -105,24 +80,12 @@ async function remindForGameweek(gameweek: Gameweek, subscribers: Set<string>, n
       const missesCup = playsCup.has(managerId) && !hasCupLineup.has(managerId)
       if (!missesLeague && !missesCup) return
 
-      // The same choice and check as applyDefaultLineupsForGameweek makes.
-      const ownDefault = defaults.find((row) => row.manager_id === managerId)
-      const cupDefault = cupDefaults.find((row) => row.manager_id === managerId)
-      const isUsable = (playerIds: string[] | undefined, requireExactlyThree: boolean) =>
-        evaluateDefaultLineup(playerIds, squadOf.get(managerId) ?? [], { requireExactlyThree }).isValid
-      const leagueDefaultPlays = isUsable(
-        playsCup.has(managerId) ? ownDefault?.cup_week_player_ids : ownDefault?.player_ids,
-        true
-      )
-      const cupDefaultPlays = isUsable(cupDefault?.player_ids, false)
-
       const payload = buildReminder({
         leagueId: gameweek.league_id,
         gameweek,
         deadline: deadlineOf(managerId),
         now,
         onlyCup: !missesLeague,
-        defaultWillPlay: (!missesLeague || leagueDefaultPlays) && (!missesCup || cupDefaultPlays),
       })
       await sendPushToUser(managerId, payload, { kind: 'lineup_reminder', refKey: gameweek.id })
     })

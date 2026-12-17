@@ -11,6 +11,7 @@ again. That also turns notifications off until they are enabled in the new copy.
 |---|---|---|
 | Lineup reminder | in the last hour before a manager's own deadline, if a lineup is missing | `src/lib/lineup-reminders.ts` |
 | Goal | after results are written and scores recalculated | `src/lib/match-notifications.ts` |
+| Goal taken away | when an announced goal disappears, to whoever was told of it | `src/lib/match-notifications.ts` |
 | Result | once the last player of both lineups has played, per league or cup match | `src/lib/match-notifications.ts` |
 
 - Who is told what is decided by pure functions in
@@ -22,8 +23,14 @@ again. That also turns notifications off until they are enabled in the new copy.
   writes `results` or closes a gameweek.
 - A match that only becomes final when the nightly job closes the gameweek is
   announced at 8:00 by `/api/cron/results-notifications`.
-- A goal that is taken back and scored again is not announced again: goals are
-  numbered, and that number was already used.
+- **Every goal has its own number**, from a counter per player and gameweek that
+  never goes down, so a goal scored after one was taken away is announced too.
+  `goal_notification_state` keeps the counter and the numbers still standing.
+  Results only say how many goals a player has, so the latest one is taken away.
+- **The feeds sometimes lose a goal for a moment.** A drop in automatic results
+  counts once it has lasted 3 minutes. It is confirmed by a later run of
+  `live-goals`: every minute during matches, otherwise within about 16 minutes.
+  What an admin enters counts at once.
 
 ## Setup
 
@@ -33,4 +40,5 @@ The public key is built into the pages, so a change needs a new deployment. New
 keys also silence every device until its owner turns notifications on again.
 
 The schedules are in `supabase/migrations/040_push_notifications.sql`, with the
-commands that stop them.
+commands that stop them. `041_goal_removal_notifications.sql` adds the numbering
+of goals.

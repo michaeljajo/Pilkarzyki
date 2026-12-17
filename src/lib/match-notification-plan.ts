@@ -1,11 +1,30 @@
 import type { NotificationKey, PushPayload } from '@/lib/push'
 
-/** Decides who is told what about goals and finished matches. Pure, so it can be tested. */
+/** Decides who is told what about goals, goals taken away and finished matches. Pure, so it can be tested. */
 
+/** What a player's result says now. */
 export interface PlayerGoals {
   playerId: string
   goals: number
   ownGoals: number
+  /** From the match feeds rather than entered by an admin. */
+  isAutomatic: boolean
+}
+
+/** The goals, or the own goals, of one player in one gameweek as announced so far. */
+export interface GoalTally {
+  /** The last number given to a goal. Never goes down, so no two goals share a number. */
+  counter: number
+  /** The numbers of the goals that still stand, lowest first. */
+  standing: number[]
+  /** Set while fewer goals are reported than stand: how many, and since when no more than that. */
+  drop: { to: number; since: Date } | null
+}
+
+export interface PlayerGoalState {
+  playerId: string
+  goals: GoalTally
+  ownGoals: GoalTally
 }
 
 export interface FixtureSide {
@@ -13,6 +32,8 @@ export interface FixtureSide {
   name: string
   /** Players whose goals count. Null: the manager has no lineup. */
   playerIds: string[] | null
+  /** Players named for extra time, whether or not it counts at the moment. */
+  extraTimePlayerIds: string[]
 }
 
 export interface NotifiableFixture {
@@ -36,41 +57,81 @@ export interface PlannedNotification {
   key: NotificationKey
 }
 
-export interface NewGoal {
+export interface NumberedGoal {
   playerId: string
   ownGoal: boolean
-  /** 1 for the player's first goal of the gameweek, and so on. */
+  /** Unique per player and gameweek, separately for goals and own goals. */
   number: number
 }
 
 const COMPETITION_LABEL = { league: 'Liga', cup: 'Puchar' } as const
 
-/** Goals that were not there last time. A correction downwards yields nothing. */
-export function findNewGoals(current: PlayerGoals[], notified: Map<string, PlayerGoals>): NewGoal[] {
-  const countUp = (playerId: string, ownGoal: boolean, from: number, to: number): NewGoal[] =>
-    Array.from({ length: Math.max(0, to - from) }, (_, i) => ({ playerId, ownGoal, number: from + i + 1 }))
+/** The feeds sometimes lose a goal for a moment, so a drop counts only once it has lasted this long. */
+const DROP_IS_REAL_AFTER_MS = 3 * 60 * 1000
 
-  return current.flatMap(({ playerId, goals, ownGoals }) => {
-    const before = notified.get(playerId)
-    return [
-      ...countUp(playerId, false, before?.goals ?? 0, goals),
-      ...countUp(playerId, true, before?.ownGoals ?? 0, ownGoals),
-    ]
-  })
+const NO_GOALS: GoalTally = { counter: 0, standing: [], drop: null }
+
+/** Brings a tally in line with the number of goals now reported. Returns the same object if nothing changed. */
+function updateTally(tally: GoalTally, count: number, now: Date, trustDropAtOnce: boolean): GoalTally {
+  const { counter, standing, drop } = tally
+  if (count >= standing.length) {
+    const added = count - standing.length
+    if (added === 0 && !drop) return tally
+    const numbers = Array.from({ length: added }, (_, i) => counter + i + 1)
+    return { counter: counter + added, standing: [...standing, ...numbers], drop: null }
+  }
+
+  // Falling further starts the wait again; coming back part of the way does not.
+  const since = drop && count >= drop.to ? drop.since : now
+  if (trustDropAtOnce || now.getTime() - since.getTime() >= DROP_IS_REAL_AFTER_MS) {
+    return { counter, standing: standing.slice(0, count), drop: null }
+  }
+  return drop?.to === count ? tally : { counter, standing, drop: { to: count, since } }
 }
 
-/** Players whose stored numbers differ from the current ones, with the current ones. */
-export function findChangedPlayers(current: PlayerGoals[], notified: Map<string, PlayerGoals>): PlayerGoals[] {
-  const currentIds = new Set(current.map((player) => player.playerId))
-  // A deleted result means no goals.
-  const deleted = [...notified.keys()]
-    .filter((playerId) => !currentIds.has(playerId))
-    .map((playerId) => ({ playerId, goals: 0, ownGoals: 0 }))
+export interface GoalChanges {
+  scored: NumberedGoal[]
+  removed: NumberedGoal[]
+  /** The new state of every player whose state is no longer the stored one. */
+  changed: PlayerGoalState[]
+}
 
-  return [...current, ...deleted].filter(({ playerId, goals, ownGoals }) => {
-    const before = notified.get(playerId)
-    return goals !== (before?.goals ?? 0) || ownGoals !== (before?.ownGoals ?? 0)
-  })
+/** Compares the results with what was announced. A completed gameweek only gets its state updated. */
+export function trackGoals(
+  current: PlayerGoals[],
+  stored: Map<string, PlayerGoalState>,
+  now: Date,
+  isCompleted: boolean
+): GoalChanges {
+  const currentIds = new Set(current.map((player) => player.playerId))
+  // Only an admin deletes a result. It means no goals.
+  const deleted = [...stored.keys()]
+    .filter((playerId) => !currentIds.has(playerId))
+    .map((playerId): PlayerGoals => ({ playerId, goals: 0, ownGoals: 0, isAutomatic: false }))
+
+  const changes: GoalChanges = { scored: [], removed: [], changed: [] }
+  for (const { playerId, goals, ownGoals, isAutomatic } of [...current, ...deleted]) {
+    const before = stored.get(playerId) ?? { playerId, goals: NO_GOALS, ownGoals: NO_GOALS }
+    const trustDropAtOnce = !isAutomatic || isCompleted
+    const after = {
+      playerId,
+      goals: updateTally(before.goals, goals, now, trustDropAtOnce),
+      ownGoals: updateTally(before.ownGoals, ownGoals, now, trustDropAtOnce),
+    }
+    if (after.goals === before.goals && after.ownGoals === before.ownGoals) continue
+    changes.changed.push(after)
+    if (isCompleted) continue
+
+    const compare = (from: GoalTally, to: GoalTally, ownGoal: boolean) => {
+      const missingIn = (other: GoalTally) => (number: number) => !other.standing.includes(number)
+      const toGoal = (number: number): NumberedGoal => ({ playerId, ownGoal, number })
+      changes.scored.push(...to.standing.filter(missingIn(from)).map(toGoal))
+      changes.removed.push(...from.standing.filter(missingIn(to)).map(toGoal))
+    }
+    compare(before.goals, after.goals, false)
+    compare(before.ownGoals, after.ownGoals, true)
+  }
+  return changes
 }
 
 /** A match as one of its managers sees it. */
@@ -83,40 +144,65 @@ function pointsOfView({ home, away, score, aggregate }: NotifiableFixture) {
   ]
 }
 
+function goalTitle(
+  kind: 'goal' | 'goal_removed',
+  ownGoal: boolean,
+  isMine: boolean,
+  player: { name: string; club: string | null }
+): string {
+  const who = player.club ? `${player.name} (${player.club})` : player.name
+  if (kind === 'goal_removed') {
+    const what = ownGoal ? 'Samobój' : 'Gol'
+    return isMine ? `❌ ${what} cofnięty: ${who}` : `❌ ${what} rywala cofnięty: ${player.name}`
+  }
+  if (ownGoal) return isMine ? `⚽ Samobój: ${who}` : `⚽ Samobój rywala! ${player.name}`
+  return isMine ? `⚽ Gol! ${who}` : `⚽ Gol rywala: ${player.name}`
+}
+
+/**
+ * A goal scored or taken away, for both managers of every match it counts in.
+ * Both kinds share the goal's `refKey`. Who is told of a removal still depends
+ * on who was told of the goal: see `keepReceived`.
+ */
 export function planGoalNotifications(
+  kind: 'goal' | 'goal_removed',
   gameweekId: string,
-  newGoals: NewGoal[],
+  goals: NumberedGoal[],
   fixtures: NotifiableFixture[],
   players: Map<string, { name: string; club: string | null }>
 ): PlannedNotification[] {
-  return newGoals.flatMap(({ playerId, ownGoal, number }) => {
+  return goals.flatMap(({ playerId, ownGoal, number }) => {
     const player = players.get(playerId)
     if (!player) return []
+    const isFieldedBy = ({ playerIds, extraTimePlayerIds }: FixtureSide) =>
+      Boolean(playerIds?.includes(playerId)) ||
+      // Extra time may have counted when the goal was announced, and not any more.
+      (kind === 'goal_removed' && extraTimePlayerIds.includes(playerId))
 
     return fixtures.flatMap((fixture) => {
-      const fielded = [fixture.home, fixture.away].some((side) => side.playerIds?.includes(playerId))
-      if (!fielded) return []
+      if (!isFieldedBy(fixture.home) && !isFieldedBy(fixture.away)) return []
 
       const refKey = `${gameweekId}:${playerId}:${fixture.id}:${ownGoal ? 'og' : ''}${number}`
-      return pointsOfView(fixture).map(({ own, rival, score }) => {
-        const isMine = own.playerIds?.includes(playerId) ?? false
-        const who = player.club ? `${player.name} (${player.club})` : player.name
-        const title = ownGoal
-          ? isMine ? `⚽ Samobój: ${who}` : `⚽ Gol dla Ciebie! Samobój: ${player.name}`
-          : isMine ? `⚽ Gol! ${who}` : `⚽ Gol rywala: ${player.name}`
-        return {
-          userId: own.managerId,
-          payload: {
-            title,
-            body: `${own.name} ${score?.home ?? 0}:${score?.away ?? 0} ${rival.name} · ${COMPETITION_LABEL[fixture.competition]}`,
-            url: fixture.url,
-            tag: `goal:${refKey}`,
-          },
-          key: { kind: 'goal' as const, refKey },
-        }
-      })
+      return pointsOfView(fixture).map(({ own, rival, score }) => ({
+        userId: own.managerId,
+        payload: {
+          title: goalTitle(kind, ownGoal, isFieldedBy(own), player),
+          body: `${own.name} ${score?.home ?? 0}:${score?.away ?? 0} ${rival.name} · ${COMPETITION_LABEL[fixture.competition]}`,
+          url: fixture.url,
+          tag: `${kind}:${refKey}`,
+        },
+        key: { kind, refKey },
+      }))
     })
   })
+}
+
+/** Identifies a notification of one kind among all users. */
+export const receiptOf = (userId: string, refKey: string) => `${userId} ${refKey}`
+
+/** Removals for those who were told of the goal, given the receipts of goals sent. */
+export function keepReceived(removals: PlannedNotification[], goalsSent: Set<string>): PlannedNotification[] {
+  return removals.filter(({ userId, key }) => goalsSent.has(receiptOf(userId, key.refKey)))
 }
 
 /**
@@ -139,7 +225,7 @@ export function isFinished(
 }
 
 export function planResultNotifications(
-  gameweek: { id: string; week: number },
+  gameweekId: string,
   finished: NotifiableFixture[]
 ): PlannedNotification[] {
   return finished.flatMap((fixture) =>
@@ -148,11 +234,11 @@ export function planResultNotifications(
       const outcome =
         score.home > score.away ? 'Wygrałeś' : score.home < score.away ? 'Przegrałeś' : 'Remis'
       const bothLegs = aggregate ? `, dwumecz ${aggregate.home}:${aggregate.away}` : ''
-      const refKey = `${gameweek.id}:${fixture.id}`
+      const refKey = `${gameweekId}:${fixture.id}`
       return {
         userId: own.managerId,
         payload: {
-          title: `🏁 Kolejka ${gameweek.week}: koniec meczu`,
+          title: '🏁 Koniec meczu',
           body: `${outcome} ${score.home}:${score.away} z ${rival.name} · ${COMPETITION_LABEL[fixture.competition]}${bothLegs}`,
           url: fixture.url,
           tag: `results:${refKey}`,

@@ -24,24 +24,22 @@ describe('buildReminder', () => {
     deadline: { at: DEADLINE, club: 'Bayern Munchen' },
     now: before(59.5),
     onlyCup: false,
-    defaultWillPlay: true,
   }
 
   it('gives the time in Warsaw and the club that sets it', () => {
     expect(buildReminder(input)).toEqual({
       title: '⏰ Ustaw skład na kolejkę 15',
-      body: 'Zostało 60 min — skład zamyka się o 20:30 (Bayern Munchen). Jeśli nic nie zmienisz, zagra żelazko.',
+      body: 'Zostało 60 min — skład zamyka się o 20:30 (Bayern Munchen).',
       url: '/leagues/l/squad',
       tag: 'lineup_reminder:gw',
     })
   })
 
-  it('leaves out the club and the default when there is none', () => {
+  it('leaves out the club when there is none', () => {
     const { title, body } = buildReminder({
       ...input,
       deadline: { at: DEADLINE, club: null },
       onlyCup: true,
-      defaultWillPlay: false,
     })
     expect(title).toBe('⏰ Ustaw skład pucharowy na kolejkę 15')
     expect(body).toBe('Zostało 60 min — skład zamyka się o 20:30.')
