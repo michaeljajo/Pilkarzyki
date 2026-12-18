@@ -2,6 +2,7 @@ import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase'
 import { clubsOfSource, findClub } from '@/lib/auto-goals/clubs'
 import { fetchEspnMatches } from '@/lib/auto-goals/espn'
+import { keepCountingFixtures, parseLeagueStartDates, type LeagueStartDates } from '@/lib/auto-goals/league-start-dates'
 import { fetchLivescoreFixtures } from '@/lib/auto-goals/livescore'
 import type { Fixture, SourceName } from '@/lib/auto-goals/types'
 import type { NextMatch } from '@/types'
@@ -27,6 +28,8 @@ export interface KickoffGameweek {
   start_date: string
   end_date: string
   kickoffs_checked_at: string | null
+  /** See LeagueStartDates. */
+  league_start_dates: unknown
 }
 
 interface ClubMatch {
@@ -62,8 +65,14 @@ export function firstMatches(source: SourceName, fixtures: Fixture[]): Map<strin
   return matches
 }
 
-async function storeMatches(gameweekId: string, source: SourceName, fixtures: Fixture[]) {
-  const matches = firstMatches(source, fixtures)
+async function storeMatches(
+  gameweekId: string,
+  source: SourceName,
+  fixtures: Fixture[],
+  leagueStartDates: LeagueStartDates
+) {
+  // A match that does not count must not set a deadline either.
+  const matches = firstMatches(source, keepCountingFixtures(fixtures, leagueStartDates))
   const rows = [...matches].map(([club, { kickoff, opponent, isHome }]) => ({
     gameweek_id: gameweekId,
     club,
@@ -101,12 +110,13 @@ async function refreshKickoffs(gameweek: KickoffGameweek): Promise<void> {
 
   const start = new Date(gameweek.start_date)
   const end = new Date(gameweek.end_date)
+  const leagueStartDates = parseLeagueStartDates(gameweek.league_start_dates)
   const loaded = new Set<string>(claimed[0].match_feeds_loaded)
   const loadedBefore = loaded.size
   await Promise.all(
     (Object.keys(FETCH_FIXTURES) as SourceName[]).map(async (source) => {
       try {
-        await storeMatches(gameweek.id, source, await FETCH_FIXTURES[source](start, end))
+        await storeMatches(gameweek.id, source, await FETCH_FIXTURES[source](start, end), leagueStartDates)
         loaded.add(source)
       } catch (cause) {
         // The times stored earlier stay in force.

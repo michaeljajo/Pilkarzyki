@@ -1,6 +1,7 @@
 import { findClub } from './clubs'
 import { loadEspn } from './espn'
 import { loadLivescore } from './livescore'
+import { keepCountingFixtures, type LeagueStartDates } from './league-start-dates'
 import { findInSquad } from './match-name'
 import type { Club, LoadSource, SourceData, SourceName } from './types'
 
@@ -100,7 +101,8 @@ function findNextGoalFrom(clubsBySource: Map<SourceName, Map<string, Club>>, sou
 export async function fetchAutoGoals(
   players: AutoGoalsPlayer[],
   start: Date,
-  end: Date
+  end: Date,
+  leagueStartDates: LeagueStartDates = {}
 ): Promise<AutoGoals> {
   const clubsBySource = new Map<SourceName, Map<string, Club>>()
   for (const player of players) {
@@ -114,7 +116,8 @@ export async function fetchAutoGoals(
   await Promise.all(
     [...clubsBySource].map(async ([name, clubs]) => {
       try {
-        sources[name] = await LOADERS[name]([...clubs.values()], start, end)
+        const data = await LOADERS[name]([...clubs.values()], start, end)
+        sources[name] = { ...data, matches: keepCountingFixtures(data.matches, leagueStartDates) }
       } catch (error) {
         console.error(`auto-goals: ${name} unavailable`, error)
         sources[name] = null

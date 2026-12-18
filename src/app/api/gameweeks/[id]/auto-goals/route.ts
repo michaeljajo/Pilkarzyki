@@ -32,7 +32,7 @@ export async function POST(
 
     const { data: gameweek, error } = await supabaseAdmin
       .from('gameweeks')
-      .select('id, league_id, week, start_date, end_date, is_completed')
+      .select('id, league_id, week, start_date, end_date, league_start_dates, is_completed')
       .eq('id', gameweekId)
       .single()
     if (error) {

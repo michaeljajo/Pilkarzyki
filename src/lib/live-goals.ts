@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { applyDefaultLineupsForGameweek } from '@/lib/apply-default-lineups'
 import { fetchAutoGoals, type AutoGoalsResult } from '@/lib/auto-goals'
 import { loadFieldedPlayers } from '@/lib/auto-goals/fielded-players'
+import { parseLeagueStartDates } from '@/lib/auto-goals/league-start-dates'
 import { notifyAfterResponse } from '@/lib/match-notifications'
 import { recalculateGameweek } from '@/lib/recalculate-gameweek'
 
@@ -17,6 +18,8 @@ export interface LiveGameweek {
   week: number
   start_date: string
   end_date: string
+  /** See LeagueStartDates. */
+  league_start_dates: unknown
 }
 
 export interface StoredResult {
@@ -87,7 +90,8 @@ export async function updateLiveGoals(gameweek: LiveGameweek): Promise<LiveGoals
   const { results, nextGoalFrom } = await fetchAutoGoals(
     players,
     new Date(gameweek.start_date),
-    new Date(gameweek.end_date)
+    new Date(gameweek.end_date),
+    parseLeagueStartDates(gameweek.league_start_dates)
   )
 
   // Read after the slow lookup, so an admin's save in the meantime is respected.
@@ -135,7 +139,7 @@ export async function updateDueGameweeks(): Promise<{ updated: number; failed: n
     .lte('start_date', now.toISOString())
     .gte('end_date', new Date(now.getTime() - OVERRUN_MS).toISOString())
     .or(isDue)
-    .select('id, league_id, week, start_date, end_date, leagues!inner(is_active)')
+    .select('id, league_id, week, start_date, end_date, league_start_dates, leagues!inner(is_active)')
   if (error) throw new Error(error.message)
 
   let updated = 0
