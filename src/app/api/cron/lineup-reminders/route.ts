@@ -5,8 +5,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 /**
- * Called every minute by the database's scheduler (migration 040) from shortly
- * before a gameweek starts until it locks.
+ * Called every minute by the database's scheduler (migration 043) from 16:00
+ * Warsaw time on a gameweek's first day until the gameweek starts.
  *
  * Open on purpose, like live-goals: it takes no input, returns nothing about
  * the league, and reminds a manager only once however often it is called.

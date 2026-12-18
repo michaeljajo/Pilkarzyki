@@ -9,7 +9,7 @@ again. That also turns notifications off until they are enabled in the new copy.
 
 | Notification | Sent | Code |
 |---|---|---|
-| Lineup reminder | in the last hour before a manager's own deadline, if a lineup is missing | `src/lib/lineup-reminders.ts` |
+| Lineup reminder | at 16:00 Warsaw time on the gameweek's first day (normally Friday), to managers who have not saved a lineup | `src/lib/lineup-reminders.ts` |
 | Goal | after results are written and scores recalculated | `src/lib/match-notifications.ts` |
 | Goal taken away | when an announced goal disappears, to whoever was told of it | `src/lib/match-notifications.ts` |
 | Result | once the last player of both lineups has played, per league or cup match | `src/lib/match-notifications.ts` |
