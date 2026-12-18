@@ -71,7 +71,7 @@ Reconstructed from `git log --diff-filter=A`:
 | 2026-12-15 | `039_club_kickoff_opponent.sql` — **APPLIED** 2026-12-15 |
 | 2026-12-16 | `040_push_notifications.sql` — **APPLIED** 2026-12-16 |
 | 2026-12-17 | `041_goal_removal_notifications.sql` — **APPLIED** 2026-12-17 |
-| 2026-12-18 | `042_league_start_dates.sql` — not applied yet; run it before deploying |
+| 2026-12-18 | `042_league_start_dates.sql` — **APPLIED** 2026-12-18 |
 | 2026-12-18 | `043_friday_lineup_reminder.sql` — **APPLIED** 2026-12-18 |
 
 `007_update_goals_range.sql` does not describe production: its
