@@ -1,52 +1,15 @@
-import { currentUser } from '@clerk/nextjs/server'
+import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { unstable_cache } from 'next/cache'
 import { supabaseAdmin } from '@/lib/supabase'
+import { getOrCreateUser } from '@/lib/user-manager'
 import { Button } from '@/components/ui/Button'
 import { Trophy, Plus } from 'lucide-react'
 import { LeaguesGrid } from '@/components/LeaguesGrid'
 import { DashboardNav } from '@/components/DashboardNav'
 import { NotificationBanner } from '@/components/notifications/NotificationBanner'
 import { APP_CONTAINER, APP_CONTENT_Y } from '@/components/layout/appContainer'
-
-// Cached function to get or create user record
-const getUserRecord = unstable_cache(
-  async (clerkId: string, email: string, firstName: string, lastName: string) => {
-    let { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('clerk_id', clerkId)
-      .single()
-
-    if (!userRecord) {
-      const { data: newUser, error: createError } = await supabaseAdmin
-        .from('users')
-        .insert({
-          clerk_id: clerkId,
-          email,
-          first_name: firstName || email.split('@')[0] || 'User',
-          last_name: lastName || '',
-        })
-        .select('id')
-        .single()
-
-      if (createError || !newUser) {
-        console.error('Error creating user record:', createError)
-        return null
-      }
-
-      userRecord = newUser
-    }
-
-    return userRecord
-  },
-  ['user-record'],
-  {
-    revalidate: 60,
-    tags: ['user-record']
-  }
-)
 
 // Cached function to get user's leagues
 const getUserLeagues = unstable_cache(
@@ -103,21 +66,19 @@ const getUserLeagues = unstable_cache(
 )
 
 export default async function DashboardPage() {
-  const user = await currentUser()
+  // auth() reads the session token locally. currentUser() cost a call to
+  // Clerk's API on every visit; the profile is only needed to create the
+  // database row, and getOrCreateUser fetches it then.
+  const { userId } = await auth()
 
-  if (!user) {
+  if (!userId) {
     redirect('/sign-in')
   }
 
-  const email = user.emailAddresses[0]?.emailAddress || ''
-  const firstName = user.firstName || ''
-  const lastName = user.lastName || ''
-
-  const userRecord = await getUserRecord(user.id, email, firstName, lastName)
-
-  if (!userRecord) {
-    redirect('/sign-in')
-  }
+  const userRecord: { id: string } = await getOrCreateUser(userId, {
+    selectFields: 'id',
+    context: 'Leagues page',
+  })
 
   const { managerSquads, adminLeagues } = await getUserLeagues(userRecord.id)
 

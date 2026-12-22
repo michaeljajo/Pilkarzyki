@@ -1,4 +1,4 @@
-import { currentUser } from '@clerk/nextjs/server'
+import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -13,15 +13,15 @@ interface Props {
 }
 
 export default async function MidseasonDraftPage({ params }: Props) {
-  const user = await currentUser()
-  if (!user) redirect('/sign-in')
+  const { userId } = await auth()
+  if (!userId) redirect('/sign-in')
 
   const { id: leagueId } = await params
 
   const { data: userRecord } = await supabaseAdmin
     .from('users')
     .select('id')
-    .eq('clerk_id', user.id)
+    .eq('clerk_id', userId)
     .single()
   if (!userRecord) redirect('/sign-in')
 
@@ -35,7 +35,7 @@ export default async function MidseasonDraftPage({ params }: Props) {
   // Mid-season roster changes don't apply to an archived (read-only) season.
   if (league.is_active === false) redirect(`/leagues/${leagueId}`)
 
-  const { isAdmin } = await verifyLeagueAdmin(user.id, leagueId)
+  const { isAdmin } = await verifyLeagueAdmin(userId, leagueId)
   const { data: squad } = await supabaseAdmin
     .from('squads')
     .select('id')

@@ -368,6 +368,23 @@ export async function getUserIdByClerkId(clerkUserId: string): Promise<string | 
 }
 
 /**
+ * Whether the user plays in the league (has a squad) or administers it — the
+ * same two ways a league reaches the /leagues picker.
+ */
+export async function isLeagueMember(clerkUserId: string, leagueId: string): Promise<boolean> {
+  const userId = await getUserIdByClerkId(clerkUserId)
+  if (!userId) return false
+
+  const [squad, admin] = await Promise.all([
+    supabaseAdmin.from('squads').select('id').eq('league_id', leagueId).eq('manager_id', userId).limit(1),
+    supabaseAdmin.from('league_admins').select('id').eq('league_id', leagueId).eq('user_id', userId).limit(1),
+  ])
+  if (squad.error) throw new Error(squad.error.message)
+  if (admin.error) throw new Error(admin.error.message)
+  return (squad.data?.length ?? 0) > 0 || (admin.data?.length ?? 0) > 0
+}
+
+/**
  * Checks if a user administers any leagues
  * Uses the league_admins junction table to support multiple admins per league
  * Note: No longer uses global admin status - users must be explicitly added as league admins

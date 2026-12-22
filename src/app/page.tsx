@@ -1,15 +1,37 @@
 import Link from 'next/link'
-import { currentUser } from '@clerk/nextjs/server'
+import { auth } from '@clerk/nextjs/server'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { isLeagueMember } from '@/lib/auth-helpers'
+import { LAST_LEAGUE_COOKIE, lastLeagueHref, parseLeagueId } from '@/lib/last-league'
 import { Button } from '@/components/ui/Button'
 import { Trophy, Target, BarChart3, Zap, Users, Calendar, ArrowRight } from 'lucide-react'
 import Image from 'next/image'
 
-export default async function Home() {
-  const user = await currentUser()
+/**
+ * Where a signed-in user starts: the league they last opened, provided they
+ * still belong to it (it may have been deleted, or they removed from it);
+ * otherwise the league picker.
+ */
+async function startPathFor(clerkUserId: string): Promise<string> {
+  const lastLeagueId = parseLeagueId((await cookies()).get(LAST_LEAGUE_COOKIE)?.value)
+  if (!lastLeagueId) return '/leagues'
+  try {
+    return (await isLeagueMember(clerkUserId, lastLeagueId)) ? lastLeagueHref(lastLeagueId) : '/leagues'
+  } catch (error) {
+    // The picker always works; never strand someone on a failed lookup.
+    console.error('Could not check the last league:', error)
+    return '/leagues'
+  }
+}
 
-  if (user) {
-    redirect('/leagues')
+export default async function Home() {
+  // auth() reads the session token locally; currentUser() would add a call to
+  // Clerk's API on every app start just to learn whether anyone is signed in.
+  const { userId } = await auth()
+
+  if (userId) {
+    redirect(await startPathFor(userId))
   }
 
   return (
