@@ -1,4 +1,4 @@
-import { currentUser } from '@clerk/nextjs/server'
+import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import SquadSelection from '@/components/SquadSelection'
@@ -10,10 +10,10 @@ interface SquadPageProps {
 }
 
 export default async function SquadPage({ params }: SquadPageProps) {
-  const user = await currentUser()
+  const { userId } = await auth()
   const { id: leagueId } = await params
 
-  if (!user) {
+  if (!userId) {
     redirect('/sign-in')
   }
 

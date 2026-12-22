@@ -1,4 +1,4 @@
-import { currentUser } from '@clerk/nextjs/server'
+import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -13,8 +13,8 @@ interface DraftPageProps {
 }
 
 export default async function DraftPage({ params }: DraftPageProps) {
-  const user = await currentUser()
-  if (!user) {
+  const { userId } = await auth()
+  if (!userId) {
     redirect('/sign-in')
   }
 
@@ -23,7 +23,7 @@ export default async function DraftPage({ params }: DraftPageProps) {
   const { data: userRecord } = await supabaseAdmin
     .from('users')
     .select('id')
-    .eq('clerk_id', user.id)
+    .eq('clerk_id', userId)
     .single()
 
   if (!userRecord) {
@@ -46,7 +46,7 @@ export default async function DraftPage({ params }: DraftPageProps) {
     redirect(`/leagues/${leagueId}`)
   }
 
-  const { isAdmin } = await verifyLeagueAdmin(user.id, leagueId)
+  const { isAdmin } = await verifyLeagueAdmin(userId, leagueId)
 
   const { data: squad } = await supabaseAdmin
     .from('squads')

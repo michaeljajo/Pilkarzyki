@@ -54,7 +54,7 @@ export function LeagueCard({ league }: LeagueCardProps) {
     // so a gray card surface simply vanishes into it. The archived state is
     // carried by the muted icon, the chip and the "Tylko do odczytu" line.
     <Link
-      href={`/leagues/${league.id}`}
+      href={`/leagues/${league.id}/squad`}
       className="group flex h-full flex-col rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-gray-300 hover:bg-gray-50"
     >
       {/* Identity row. The chips sit *below* this rather than opposite the icon:
